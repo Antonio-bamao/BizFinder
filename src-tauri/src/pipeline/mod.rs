@@ -1,10 +1,12 @@
 pub mod browser;
+pub mod results;
 pub mod selectors;
 
 use crate::domain::{Business, PlaceRef, StageError};
 use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
 use crate::paths::AppPaths;
 use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader};
+use results::{scroll_results_with_driver, NoopResultListDriver, ScrollResultsOptions};
 
 pub async fn build_search_url(region: &str, keyword: &str) -> Result<String, StageError> {
     let region = validate_search_term("region", region)?;
@@ -75,10 +77,14 @@ pub async fn load_page(url: &str) -> Result<(), StageError> {
     load_page_with_driver(&ChromiumoxidePageLoader, &options, url).await
 }
 
-pub async fn scroll_results(_target: usize) -> Result<Vec<PlaceRef>, StageError> {
-    Err(StageError::NotImplemented(
-        "Maps result scrolling will be implemented in M2".to_string(),
-    ))
+pub async fn scroll_results(target: usize) -> Result<Vec<PlaceRef>, StageError> {
+    let options = ScrollResultsOptions {
+        target_count: target,
+        max_stable_rounds: 3,
+        max_scroll_rounds: 50,
+    };
+
+    scroll_results_with_driver(&NoopResultListDriver, options).await
 }
 
 pub async fn extract_detail(_place: &PlaceRef) -> Result<Business, StageError> {

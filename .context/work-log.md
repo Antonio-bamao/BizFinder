@@ -43,3 +43,10 @@
 - 结果：看板 M2 阶段2：加载页面（chromiumoxide 启动 + 导航）已完成可测边界与生产适配器。
 - 验证：m2_stage2_load_page 先因缺少 browser 模块红灯，补实现后 3 个测试通过且输出无警告。
 - 下一步：继续 M2 阶段3：结果列表滚动到底，或先补 CDP console/page error 订阅日志。
+
+## 2026-06-11 07:15｜完成 M2 阶段3 结果列表滚动到底
+- 目标：完成 M2 阶段3：结果列表滚动到底。
+- 动作：按 TDD 添加 m2_stage3_scroll_results 测试；新增 ResultListDriver、ResultListSnapshot、ScrollResultsOptions 和 scroll_results_with_driver；用 feed `scrollHeight` 连续稳定判定到底；补 ChromiumoxideResultListDriver，通过集中 selectors 读取 feed 和 result item 并滚动到底。
+- 结果：阶段3 已具备可测停止条件和真实 DOM 适配器边界，后续阶段4 可在 PlaceRef 基础上点击单个结果进入详情面板。
+- 验证：m2_stage3_scroll_results 先因缺少 results 模块红灯，补实现并切换到高度稳定逻辑后 3 个测试通过。
+- 下一步：运行全量验证并提交阶段3，然后继续 M2 阶段4：点击单个结果，等待详情面板。
