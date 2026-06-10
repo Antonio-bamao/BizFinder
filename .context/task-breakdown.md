@@ -11,6 +11,17 @@
 - 明确不做：不连接真实 Google Maps、不实现完整云端额度接口、不生成安装包。
 - 规模（S·M·L）：M
 
+## 里程碑 2：抓取流水线骨架
+
+### 任务卡：核心契约与选择器适配层
+
+- 目标：完成看板 M2 中 `StageError + Business 核心契约` 与 `selectors.rs 适配层`，让后续六阶段流水线只能依赖明确领域契约和集中选择器。
+- 输入：工程设计文档第 3.1 节核心契约、ADR-001、看板 M2 两张 P0 卡。
+- 输出：`Business::from_scraped` 必填字段校验、`StageError::kind` 稳定错误分类、选择器元信息、`SelectorKey` 命名访问、选择器清单枚举。
+- DoD（可自检的完成定义）：新增契约测试先红后绿；`cargo test` 全量通过；选择器只从 `selectors.rs` 暴露命名 key，不把 DOM 字符串散落到流水线其它模块。
+- 明确不做：不启动 chromiumoxide，不访问真实 Google Maps，不实现阶段 1-6 的真实抓取。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。

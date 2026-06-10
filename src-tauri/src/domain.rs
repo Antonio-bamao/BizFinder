@@ -50,6 +50,36 @@ pub struct Business {
     pub source_url: String,
 }
 
+impl Business {
+    pub fn from_scraped(
+        name: impl Into<String>,
+        source_url: impl Into<String>,
+    ) -> Result<Self, StageError> {
+        let name = name.into().trim().to_string();
+        let source_url = source_url.into().trim().to_string();
+
+        if name.is_empty() {
+            return Err(StageError::Parse("business name is required".to_string()));
+        }
+
+        if source_url.is_empty() {
+            return Err(StageError::Parse("source_url is required".to_string()));
+        }
+
+        Ok(Self {
+            name,
+            phone: None,
+            phone_raw: None,
+            address: None,
+            lat: None,
+            lng: None,
+            website: None,
+            social: None,
+            source_url,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlaceRef {
     pub index: usize,
@@ -82,6 +112,21 @@ pub enum StageError {
     Storage(String),
     #[error("not implemented: {0}")]
     NotImplemented(String),
+}
+
+impl StageError {
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Validation(_) => "validation",
+            Self::Navigation(_) => "navigation",
+            Self::CaptchaDetected => "captcha_detected",
+            Self::SelectorMissing(_) => "selector_missing",
+            Self::Timeout(_) => "timeout",
+            Self::Parse(_) => "parse",
+            Self::Storage(_) => "storage",
+            Self::NotImplemented(_) => "not_implemented",
+        }
+    }
 }
 
 #[cfg(test)]

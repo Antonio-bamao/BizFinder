@@ -22,3 +22,10 @@
 - 结果：看板 M1 四项已收口：日志骨架、SQLite 建表、Tauri 骨架、启动环境检查均有代码和验证。
 - 验证：cargo test 全量通过；npm run build 通过；validate_context.py 通过；cargo fmt 已应用。
 - 下一步：创建 M1 完成提交，然后进入 M2 抓取流水线骨架。
+
+## 2026-06-11 06:48｜完成 M2 核心契约与 selectors 适配层
+- 目标：完成 M2 核心契约与 selectors 适配层
+- 动作：按 TDD 添加 m2_contracts 测试；为 Business 增加 from_scraped 必填字段校验；为 StageError 增加 kind 稳定分类；为 selectors.rs 增加元信息、SelectorKey、Selector 清单、get/all 命名访问。
+- 结果：看板 M2 的 StageError + Business 核心契约、selectors.rs 适配层两张 P0 卡已完成。
+- 验证：m2_contracts 先因缺失 API 红灯，补实现后 5 个测试通过。
+- 下一步：继续 M2 阶段1：构造检索 URL + 输入校验。

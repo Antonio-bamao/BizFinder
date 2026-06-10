@@ -1,8 +1,8 @@
 # 当前状态
 
-- 当前阶段：M1 脚手架与工程骨架
-- 已完成：看板 M1 已补齐：Tauri/React/Rust 骨架、SQLite 建表、结构化阶段日志、短路径 AppData 目录、启动环境检查、核心契约和首个 git 仓库快照。
+- 当前阶段：M2 抓取流水线骨架
+- 已完成：看板 M1 已补齐；M2 已完成 `StageError + Business 核心契约` 和 `selectors.rs 适配层集中 DOM 选择器` 两张 P0 卡。
 - 进行中：无。
-- 下一步：进入 M2，落地六阶段抓取流水线骨架、可见模式和浏览器 console/page error 捕获。
+- 下一步：继续 M2 的阶段 1 `构造检索 URL + 输入校验`，然后接阶段 2 `chromiumoxide 启动 + 导航`。
 - 阻塞项：无。
 - 当前活跃日志分片：work-log.md

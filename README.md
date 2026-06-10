@@ -31,6 +31,7 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 - JSONL 阶段事件日志，字段包含 `job_id`、`stage`、`place_index`、`outcome`、`error`。
 - `AppData\Local\BizFinder` 风格的短路径目录规划，包含 logs、data、browser-profile、exports。
 - 启动环境检查：路径长度、磁盘空间、Chrome 可执行路径探测。
+- M2 契约切片：`Business::from_scraped` 必填校验、`StageError::kind` 稳定错误分类、`SelectorKey` 命名选择器访问。
 
 ## 验证
 
