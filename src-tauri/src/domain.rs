@@ -1,0 +1,126 @@
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchInput {
+    pub region: String,
+    pub keyword: String,
+    pub target_count: u16,
+    pub visible_browser: bool,
+}
+
+impl SearchInput {
+    pub fn validate(&self) -> Result<(), StageError> {
+        validate_text_field("region", &self.region)?;
+        validate_text_field("keyword", &self.keyword)?;
+
+        if !(1..=1000).contains(&self.target_count) {
+            return Err(StageError::Validation(
+                "target_count must be between 1 and 1000".to_string(),
+            ));
+        }
+
+        Ok(())
+    }
+}
+
+fn validate_text_field(name: &str, value: &str) -> Result<(), StageError> {
+    let trimmed = value.trim();
+    let count = trimmed.chars().count();
+
+    if count == 0 || count > 100 {
+        return Err(StageError::Validation(format!(
+            "{name} length must be between 1 and 100 characters"
+        )));
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Business {
+    pub name: String,
+    pub phone: Option<String>,
+    pub phone_raw: Option<String>,
+    pub address: Option<String>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    pub website: Option<String>,
+    pub social: Option<String>,
+    pub source_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlaceRef {
+    pub index: usize,
+    pub title: String,
+    pub detail_url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum UpsertOutcome {
+    Inserted,
+    Updated,
+    Duplicate,
+}
+
+#[derive(Debug, Error, Serialize, Deserialize)]
+pub enum StageError {
+    #[error("validation failed: {0}")]
+    Validation(String),
+    #[error("navigation failed: {0}")]
+    Navigation(String),
+    #[error("captcha detected")]
+    CaptchaDetected,
+    #[error("selector missing: {0}")]
+    SelectorMissing(String),
+    #[error("timeout: {0}")]
+    Timeout(String),
+    #[error("parse error: {0}")]
+    Parse(String),
+    #[error("storage error: {0}")]
+    Storage(String),
+    #[error("not implemented: {0}")]
+    NotImplemented(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_valid_search_input() {
+        let input = SearchInput {
+            region: "Barcelona".to_string(),
+            keyword: "camisetas de futbol".to_string(),
+            target_count: 200,
+            visible_browser: true,
+        };
+
+        assert!(input.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_region() {
+        let input = SearchInput {
+            region: " ".to_string(),
+            keyword: "shops".to_string(),
+            target_count: 200,
+            visible_browser: false,
+        };
+
+        assert!(matches!(input.validate(), Err(StageError::Validation(_))));
+    }
+
+    #[test]
+    fn rejects_target_count_outside_bounds() {
+        let input = SearchInput {
+            region: "Barcelona".to_string(),
+            keyword: "shops".to_string(),
+            target_count: 0,
+            visible_browser: false,
+        };
+
+        assert!(matches!(input.validate(), Err(StageError::Validation(_))));
+    }
+}

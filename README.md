@@ -1,0 +1,38 @@
+# BizFinder
+
+BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目标是让用户输入地区和商家关键词后，在本机完成采集、进度持久化、地图/表格展示和 CSV/Excel 导出；云端只负责账号、额度、套餐与支付。
+
+## 技术栈
+
+- 桌面框架：Tauri
+- 前端：React + Vite + Tailwind CSS，后续接 shadcn/ui、TanStack Table、react-leaflet
+- 核心：Rust + tokio
+- 抓取：chromiumoxide/CDP
+- 本地存储：SQLite + sqlx
+- 日志：tracing + tracing-subscriber
+- 导出：csv + rust_xlsxwriter
+
+## 当前仓库状态
+
+这是根据工程设计文档 v1 初始化的 M1 仓库骨架。当前只建立项目结构、上下文、核心契约和数据库 migration，不包含真实 Google Maps 抓取实现。
+
+## 目录
+
+- `.context/`：项目上下文、设计门、任务拆解、风险和工作日志
+- `src/`：React/Vite 前端入口
+- `src-tauri/`：Tauri/Rust 客户端核心
+- `src-tauri/migrations/`：SQLite migration
+- `docs/`：设计摘要和后续工程文档
+
+## 下一步
+
+1. 安装前端和 Rust 依赖。
+2. 运行 Tauri 开发环境。
+3. 实现 M2：六阶段抓取流水线骨架、可见模式和浏览器 console/page error 捕获。
+
+## 设计边界
+
+- 商家结果、任务进度和日志只存本地。
+- 账号、额度、支付和卡密兑换复用 Add WhatsApp 云端后端，本仓库只保留客户端接口边界。
+- 首版任务严格串行，不做定时采集、多平台混采和验证码自动绕过。
+- DOM 选择器必须集中在 `src-tauri/src/pipeline/selectors.rs`。

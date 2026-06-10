@@ -1,0 +1,191 @@
+:root {
+  color: #172033;
+  background: #f5f7fb;
+  font-family:
+    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px;
+  border-bottom: 1px solid #dbe1ea;
+  background: #ffffff;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 28px;
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+p {
+  margin-top: 6px;
+  color: #5b6475;
+}
+
+.search-form {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.3fr) 96px 96px;
+  gap: 12px;
+  align-items: end;
+  width: min(720px, 100%);
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  color: #3b4556;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+input {
+  height: 38px;
+  border: 1px solid #c8d0dc;
+  border-radius: 8px;
+  padding: 0 10px;
+  color: #172033;
+  background: #ffffff;
+}
+
+button {
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #1f6feb;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.workspace {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  min-height: 0;
+}
+
+.map-panel {
+  min-height: 0;
+  padding: 16px;
+}
+
+.map-placeholder {
+  height: 100%;
+  min-height: 520px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed #9aa7ba;
+  border-radius: 8px;
+  color: #667085;
+  background: #eef3f8;
+}
+
+.side-panel {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  padding: 16px 16px 16px 0;
+  border-left: 1px solid #dbe1ea;
+  background: #fafbfe;
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.stage-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #3b4556;
+}
+
+.stage-list span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: #ffffff;
+  background: #35455d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.empty-state {
+  display: grid;
+  min-height: 180px;
+  place-items: center;
+  border: 1px dashed #c8d0dc;
+  border-radius: 8px;
+  color: #667085;
+}
+
+@media (max-width: 920px) {
+  .toolbar,
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search-form {
+    grid-template-columns: 1fr;
+  }
+
+  .side-panel {
+    padding: 0 16px 16px;
+    border-left: 0;
+  }
+}
