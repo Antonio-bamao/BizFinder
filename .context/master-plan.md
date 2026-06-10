@@ -16,8 +16,9 @@
 ### Phase 1：M1 脚手架与工程骨架
 
 - 建立独立 git 仓库、`.context` 工程记忆、README、Tauri/React/Rust 目录结构。
-- 放入 SQLite migration、领域模型、`StageError`、选择器适配层、日志模块骨架。
-- 验收标准：上下文校验通过；仓库可被后续 Tauri/Rust/React 开发直接接手。
+- 放入 SQLite migration、领域模型、`StageError`、选择器适配层、结构化日志模块骨架。
+- 补齐启动环境检查：路径长度、磁盘空间、Chrome 可执行路径探测。
+- 验收标准：上下文校验通过；Rust 测试通过；前端 build 通过；仓库可被后续 Tauri/Rust/React 开发直接接手。
 
 ### Phase 2：M2 抓取流水线骨架
 

@@ -14,7 +14,7 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 
 ## 当前仓库状态
 
-这是根据工程设计文档 v1 初始化的 M1 仓库骨架。当前只建立项目结构、上下文、核心契约和数据库 migration，不包含真实 Google Maps 抓取实现。
+这是根据工程设计文档 v1 初始化并补齐的 M1 仓库骨架。当前包含项目结构、上下文、核心契约、数据库 migration、结构化阶段日志、短路径应用目录和启动环境检查，不包含真实 Google Maps 抓取实现。
 
 ## 目录
 
@@ -24,11 +24,28 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 - `src-tauri/migrations/`：SQLite migration
 - `docs/`：设计摘要和后续工程文档
 
+## M1 已具备
+
+- SQLite `jobs` / `businesses` 建表、索引和 `UNIQUE(name, address)` 去重约束。
+- `StageError`、`Business`、`PlaceRef`、`UpsertOutcome` 核心契约。
+- JSONL 阶段事件日志，字段包含 `job_id`、`stage`、`place_index`、`outcome`、`error`。
+- `AppData\Local\BizFinder` 风格的短路径目录规划，包含 logs、data、browser-profile、exports。
+- 启动环境检查：路径长度、磁盘空间、Chrome 可执行路径探测。
+
+## 验证
+
+```powershell
+cargo test --manifest-path .\src-tauri\Cargo.toml
+cargo fmt --manifest-path .\src-tauri\Cargo.toml --check
+npm run build
+python C:\Users\m1591\.codex\skills\project-context-os\scripts\validate_context.py --project-root .
+```
+
 ## 下一步
 
-1. 安装前端和 Rust 依赖。
-2. 运行 Tauri 开发环境。
-3. 实现 M2：六阶段抓取流水线骨架、可见模式和浏览器 console/page error 捕获。
+1. 运行 Tauri 开发环境。
+2. 实现 M2：六阶段抓取流水线骨架、可见模式和浏览器 console/page error 捕获。
+3. 将真实浏览器 profile、截图和 DOM dump 接入短路径目录。
 
 ## 设计边界
 
