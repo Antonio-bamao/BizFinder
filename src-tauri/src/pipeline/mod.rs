@@ -1,6 +1,10 @@
+pub mod browser;
 pub mod selectors;
 
 use crate::domain::{Business, PlaceRef, StageError};
+use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
+use crate::paths::AppPaths;
+use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader};
 
 pub async fn build_search_url(region: &str, keyword: &str) -> Result<String, StageError> {
     let region = validate_search_term("region", region)?;
@@ -41,10 +45,34 @@ fn percent_encode_path_segment(value: &str) -> String {
     encoded
 }
 
-pub async fn load_page(_url: &str) -> Result<(), StageError> {
-    Err(StageError::NotImplemented(
-        "CDP page loading will be implemented in M2".to_string(),
-    ))
+pub async fn load_page(url: &str) -> Result<(), StageError> {
+    let paths = AppPaths::default_local();
+    let startup = run_startup_checks_with_probe(&paths, &StdSystemProbe);
+    let chrome_executable = startup
+        .chrome_path
+        .clone()
+        .ok_or_else(|| StageError::Navigation("Chrome executable was not found".to_string()))?;
+
+    if startup.status_for("path_length") == Some(StartupCheckStatus::Fail) {
+        return Err(StageError::Navigation(
+            "managed app path is too long for a stable browser profile".to_string(),
+        ));
+    }
+
+    if startup.status_for("disk_space") == Some(StartupCheckStatus::Fail) {
+        return Err(StageError::Navigation(
+            "not enough free disk space to start browser".to_string(),
+        ));
+    }
+
+    let options = BrowserLaunchOptions {
+        chrome_executable,
+        profile_dir: paths.browser_profile_dir,
+        visible: false,
+        navigation_timeout_secs: 15,
+    };
+
+    load_page_with_driver(&ChromiumoxidePageLoader, &options, url).await
 }
 
 pub async fn scroll_results(_target: usize) -> Result<Vec<PlaceRef>, StageError> {

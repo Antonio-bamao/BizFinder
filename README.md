@@ -33,6 +33,7 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 - 启动环境检查：路径长度、磁盘空间、Chrome 可执行路径探测。
 - M2 契约切片：`Business::from_scraped` 必填校验、`StageError::kind` 稳定错误分类、`SelectorKey` 命名选择器访问。
 - M2 阶段 1：构造 Google Maps search URL，输入 trim + 1-100 字符校验，UTF-8 percent encoding。
+- M2 阶段 2：通过 `PageLoader` 边界封装 chromiumoxide 启动与导航，使用独立 browser profile，并把失败映射为 `StageError::Navigation`。
 
 ## 验证
 

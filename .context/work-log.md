@@ -36,3 +36,10 @@
 - 结果：看板 M2 阶段1：构造检索 URL + 输入校验 已完成。
 - 验证：m2_stage1_search_url 先红灯，补实现后 4 个测试通过。
 - 下一步：继续 M2 阶段2：chromiumoxide 启动 + 导航。
+
+## 2026-06-11 07:02｜完成 M2 阶段2 加载页面
+- 目标：完成 M2 阶段2 加载页面
+- 动作：按 TDD 添加 m2_stage2_load_page 测试；新增 BrowserLaunchOptions、PageLoader、load_page_with_driver；创建独立 browser profile 目录；接入 ChromiumoxidePageLoader；load_page 使用启动检查得到 Chrome 路径并映射导航失败。
+- 结果：看板 M2 阶段2：加载页面（chromiumoxide 启动 + 导航）已完成可测边界与生产适配器。
+- 验证：m2_stage2_load_page 先因缺少 browser 模块红灯，补实现后 3 个测试通过且输出无警告。
+- 下一步：继续 M2 阶段3：结果列表滚动到底，或先补 CDP console/page error 订阅日志。

@@ -31,6 +31,15 @@
 - 明确不做：不进入浏览器、不启动 chromiumoxide、不处理导航重试和 consent 页面。
 - 规模（S·M·L）：S
 
+### 任务卡：阶段2 加载页面（chromiumoxide 启动 + 导航）
+
+- 目标：通过独立浏览器 profile 启动 chromiumoxide，并把阶段 1 产生的 URL 导航到 Google Maps 页面。
+- 输入：合法 `http/https` URL、Chrome 可执行路径、短路径 browser profile、可见模式开关和导航超时。
+- 输出：页面加载成功返回 `Ok(())`；启动失败、导航失败、非法 URL、profile 创建失败统一返回 `StageError::Navigation`。
+- DoD（可自检的完成定义）：新增阶段 2 测试先红后绿；profile 目录在加载前创建；fake driver 成功/失败路径可测；真实 driver 封装 chromiumoxide；`cargo test` 全量通过。
+- 明确不做：不处理 consent/区域重定向、不做指数退避重试、不检测验证码、不订阅 console/page error、不滚动列表。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。
