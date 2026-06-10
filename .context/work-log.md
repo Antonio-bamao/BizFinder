@@ -50,3 +50,10 @@
 - 结果：阶段3 已具备可测停止条件和真实 DOM 适配器边界，后续阶段4 可在 PlaceRef 基础上点击单个结果进入详情面板。
 - 验证：m2_stage3_scroll_results 先因缺少 results 模块红灯，补实现并切换到高度稳定逻辑后 3 个测试通过。
 - 下一步：运行全量验证并提交阶段3，然后继续 M2 阶段4：点击单个结果，等待详情面板。
+
+## 2026-06-11 07:25｜完成 M2 阶段4 点击结果等待详情面板
+- 目标：完成 M2 阶段4：点击单个结果，等待详情面板。
+- 动作：按 TDD 添加 m2_stage4_open_detail 测试；新增 DetailPanelDriver、OpenDetailOptions、open_detail_with_driver；补 ChromiumoxideDetailPanelDriver，点击指定 result item 并轮询 detail panel + business name selector。
+- 结果：阶段4 已具备可测边界和真实 DOM 适配器，后续阶段5 可在已打开的详情面板上提取 Business 字段。
+- 验证：m2_stage4_open_detail 先因缺少 detail 模块红灯，补实现后 3 个测试通过。
+- 下一步：运行全量验证并提交阶段4，然后继续 M2 阶段5：提取详情字段。

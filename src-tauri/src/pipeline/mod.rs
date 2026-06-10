@@ -1,4 +1,5 @@
 pub mod browser;
+pub mod detail;
 pub mod results;
 pub mod selectors;
 
@@ -6,7 +7,9 @@ use crate::domain::{Business, PlaceRef, StageError};
 use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
 use crate::paths::AppPaths;
 use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader};
+use detail::{open_detail_with_driver, NoopDetailPanelDriver, OpenDetailOptions};
 use results::{scroll_results_with_driver, NoopResultListDriver, ScrollResultsOptions};
+use std::time::Duration;
 
 pub async fn build_search_url(region: &str, keyword: &str) -> Result<String, StageError> {
     let region = validate_search_term("region", region)?;
@@ -85,6 +88,14 @@ pub async fn scroll_results(target: usize) -> Result<Vec<PlaceRef>, StageError> 
     };
 
     scroll_results_with_driver(&NoopResultListDriver, options).await
+}
+
+pub async fn open_detail(place: &PlaceRef) -> Result<(), StageError> {
+    let options = OpenDetailOptions {
+        detail_timeout: Duration::from_secs(15),
+    };
+
+    open_detail_with_driver(&NoopDetailPanelDriver, place, options).await
 }
 
 pub async fn extract_detail(_place: &PlaceRef) -> Result<Business, StageError> {
