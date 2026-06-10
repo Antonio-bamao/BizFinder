@@ -22,6 +22,15 @@
 - 明确不做：不启动 chromiumoxide，不访问真实 Google Maps，不实现阶段 1-6 的真实抓取。
 - 规模（S·M·L）：S
 
+### 任务卡：阶段1 构造检索 URL + 输入校验
+
+- 目标：让抓取流水线第一阶段只接收合法地区和关键词，并输出可直接交给浏览器导航的 Google Maps search URL。
+- 输入：`region` 与 `keyword` 文本，均要求 trim 后 1 到 100 字符。
+- 输出：`https://www.google.com/maps/search/{encoded query}`，query 使用 UTF-8 percent encoding，空格、斜杠、`&`、重音字符等不得原样污染 URL。
+- DoD（可自检的完成定义）：新增阶段 1 测试先红后绿；空输入和超过 100 字符返回 `StageError::Validation`；合法输入 trim 后编码；`cargo test` 全量通过。
+- 明确不做：不进入浏览器、不启动 chromiumoxide、不处理导航重试和 consent 页面。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。

@@ -29,3 +29,10 @@
 - 结果：看板 M2 的 StageError + Business 核心契约、selectors.rs 适配层两张 P0 卡已完成。
 - 验证：m2_contracts 先因缺失 API 红灯，补实现后 5 个测试通过。
 - 下一步：继续 M2 阶段1：构造检索 URL + 输入校验。
+
+## 2026-06-11 06:52｜完成 M2 阶段1 构造检索 URL
+- 目标：完成 M2 阶段1 构造检索 URL
+- 动作：按 TDD 添加 m2_stage1_search_url 测试，覆盖 trim、UTF-8 percent encoding、保留字符编码、空输入和超过 100 字符校验；实现 build_search_url 的输入门和编码函数。
+- 结果：看板 M2 阶段1：构造检索 URL + 输入校验 已完成。
+- 验证：m2_stage1_search_url 先红灯，补实现后 4 个测试通过。
+- 下一步：继续 M2 阶段2：chromiumoxide 启动 + 导航。
