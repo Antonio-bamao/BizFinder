@@ -15,6 +15,19 @@ pub struct OpenDetailOptions {
     pub detail_timeout: Duration,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SkippedPlace {
+    pub place: PlaceRef,
+    pub error_kind: String,
+    pub error_message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct OpenDetailBatchReport {
+    pub opened: Vec<PlaceRef>,
+    pub skipped: Vec<SkippedPlace>,
+}
+
 pub trait DetailPanelDriver {
     fn click_result(&self, place: &PlaceRef)
         -> impl Future<Output = Result<(), StageError>> + Send;
@@ -64,6 +77,31 @@ pub async fn open_detail_with_rate_limit_and_driver(
     delayer.wait_before(InteractionAction::Click).await?;
     driver.click_result(place).await?;
     driver.wait_for_detail_panel(options.detail_timeout).await
+}
+
+pub async fn open_detail_batch_with_rate_limit_and_driver(
+    driver: &impl DetailPanelDriver,
+    places: &[PlaceRef],
+    options: OpenDetailOptions,
+    delayer: &impl InteractionDelayer,
+) -> Result<OpenDetailBatchReport, StageError> {
+    let mut report = OpenDetailBatchReport::default();
+
+    for place in places {
+        match open_detail_with_rate_limit_and_driver(driver, place, options, delayer).await {
+            Ok(()) => report.opened.push(place.clone()),
+            Err(error) if is_skippable_place_error(&error) => {
+                report.skipped.push(SkippedPlace {
+                    place: place.clone(),
+                    error_kind: error.kind().to_string(),
+                    error_message: error.to_string(),
+                });
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Ok(report)
 }
 
 pub async fn extract_detail_with_driver(
@@ -499,4 +537,14 @@ fn coordinate_len(value: &str) -> usize {
 
 fn valid_coordinate(lat: f64, lng: f64) -> bool {
     (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng)
+}
+
+fn is_skippable_place_error(error: &StageError) -> bool {
+    matches!(
+        error,
+        StageError::Navigation(_)
+            | StageError::SelectorMissing(_)
+            | StageError::Timeout(_)
+            | StageError::Parse(_)
+    )
 }

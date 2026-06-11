@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use bizfinder_core::domain::{PlaceRef, StageError};
 use bizfinder_core::pipeline::detail::{
-    open_detail_with_rate_limit_and_driver, DetailPanelDriver, OpenDetailOptions,
+    open_detail_batch_with_rate_limit_and_driver, open_detail_with_rate_limit_and_driver,
+    DetailPanelDriver, OpenDetailOptions,
 };
 use bizfinder_core::pipeline::rate_limit::{
     InteractionAction, InteractionDelayer, NoInteractionDelayer,
@@ -90,6 +91,75 @@ async fn open_detail_returns_timeout_when_detail_panel_does_not_appear() {
     assert_eq!(*driver.clicked.lock().expect("clicked"), Some(1));
 }
 
+#[tokio::test]
+async fn open_detail_batch_skips_failed_item_and_continues_with_next_place() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let driver = ScriptedDetailPanel {
+        wait_by_index: vec![(
+            1,
+            ScriptedOutcome::Timeout("detail panel did not appear before timeout"),
+        )],
+        events: events.clone(),
+        ..ScriptedDetailPanel::default()
+    };
+    let options = OpenDetailOptions {
+        detail_timeout: Duration::from_millis(250),
+    };
+
+    let report = open_detail_batch_with_rate_limit_and_driver(
+        &driver,
+        &[place(0), place(1), place(2)],
+        options,
+        &NoInteractionDelayer,
+    )
+    .await
+    .expect("batch should continue after one item timeout");
+
+    assert_eq!(
+        report
+            .opened
+            .iter()
+            .map(|place| place.index)
+            .collect::<Vec<_>>(),
+        vec![0, 2]
+    );
+    assert_eq!(report.skipped.len(), 1);
+    assert_eq!(report.skipped[0].place.index, 1);
+    assert_eq!(report.skipped[0].error_kind, "timeout");
+    assert_eq!(
+        events.lock().expect("events").as_slice(),
+        ["click:0", "wait", "click:1", "wait", "click:2", "wait"]
+    );
+}
+
+#[tokio::test]
+async fn open_detail_batch_stops_on_captcha_instead_of_skipping() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let driver = ScriptedDetailPanel {
+        wait_by_index: vec![(1, ScriptedOutcome::Captcha)],
+        events: events.clone(),
+        ..ScriptedDetailPanel::default()
+    };
+    let options = OpenDetailOptions {
+        detail_timeout: Duration::from_millis(250),
+    };
+
+    let error = open_detail_batch_with_rate_limit_and_driver(
+        &driver,
+        &[place(0), place(1), place(2)],
+        options,
+        &NoInteractionDelayer,
+    )
+    .await
+    .expect_err("captcha should pause the whole job");
+
+    assert_eq!(error.kind(), "captcha_detected");
+    assert_eq!(
+        events.lock().expect("events").as_slice(),
+        ["click:0", "wait", "click:1", "wait"]
+    );
+}
+
 fn place(index: usize) -> PlaceRef {
     PlaceRef {
         index,
@@ -102,7 +172,9 @@ fn place(index: usize) -> PlaceRef {
 struct ScriptedDetailPanel {
     click_result: ScriptedOutcome,
     wait_for_detail_panel: ScriptedOutcome,
+    wait_by_index: Vec<(usize, ScriptedOutcome)>,
     clicked: Arc<Mutex<Option<usize>>>,
+    active_place: Arc<Mutex<Option<usize>>>,
     waits: Arc<Mutex<usize>>,
     events: Arc<Mutex<Vec<String>>>,
 }
@@ -112,7 +184,9 @@ impl Default for ScriptedDetailPanel {
         Self {
             click_result: ScriptedOutcome::Ok,
             wait_for_detail_panel: ScriptedOutcome::Ok,
+            wait_by_index: Vec::new(),
             clicked: Arc::new(Mutex::new(None)),
+            active_place: Arc::new(Mutex::new(None)),
             waits: Arc::new(Mutex::new(0)),
             events: Arc::new(Mutex::new(Vec::new())),
         }
@@ -124,6 +198,7 @@ enum ScriptedOutcome {
     Ok,
     Navigation(&'static str),
     Timeout(&'static str),
+    Captcha,
 }
 
 impl ScriptedOutcome {
@@ -132,6 +207,7 @@ impl ScriptedOutcome {
             Self::Ok => Ok(()),
             Self::Navigation(message) => Err(StageError::Navigation(message.to_string())),
             Self::Timeout(message) => Err(StageError::Timeout(message.to_string())),
+            Self::Captcha => Err(StageError::CaptchaDetected),
         }
     }
 }
@@ -143,11 +219,13 @@ impl DetailPanelDriver for ScriptedDetailPanel {
     ) -> impl Future<Output = Result<(), StageError>> + Send {
         let place_index = place.index;
         let clicked = self.clicked.clone();
+        let active_place = self.active_place.clone();
         let result = self.click_result.clone();
         let events = self.events.clone();
 
         async move {
             *clicked.lock().expect("clicked") = Some(place_index);
+            *active_place.lock().expect("active place") = Some(place_index);
             events
                 .lock()
                 .expect("events")
@@ -161,12 +239,23 @@ impl DetailPanelDriver for ScriptedDetailPanel {
         _timeout: Duration,
     ) -> impl Future<Output = Result<(), StageError>> + Send {
         let waits = self.waits.clone();
-        let result = self.wait_for_detail_panel.clone();
+        let default_result = self.wait_for_detail_panel.clone();
+        let wait_by_index = self.wait_by_index.clone();
+        let active_place = self.active_place.clone();
         let events = self.events.clone();
 
         async move {
             *waits.lock().expect("waits") += 1;
             events.lock().expect("events").push("wait".to_string());
+            let place_index = *active_place.lock().expect("active place");
+            let result = place_index
+                .and_then(|place_index| {
+                    wait_by_index
+                        .iter()
+                        .find(|(index, _)| *index == place_index)
+                        .map(|(_, outcome)| *outcome)
+                })
+                .unwrap_or(default_result);
             result.into_stage_result()
         }
     }

@@ -53,8 +53,8 @@
 
 - 目标：从阶段3返回的 `PlaceRef` 中选择单个结果，点击列表项，并等待 Google Maps 详情面板进入可解析状态。
 - 输入：已加载且已滚动的结果页、`PlaceRef`、详情面板等待超时。
-- 输出：详情面板可见时返回 `Ok(())`；结果项缺失返回 `StageError::Navigation`；详情面板未及时出现返回 `StageError::Timeout`；关键 selector 缺失返回 `StageError::SelectorMissing`。
-- DoD（可自检的完成定义）：新增阶段4测试先红后绿；点击后必须等待 detail panel + business name selector；真实 chromiumoxide 适配器只通过 `selectors.rs` 获取可变 DOM selector；`cargo test` 全量通过。
+- 输出：详情面板可见时返回 `Ok(())`；结果项缺失返回 `StageError::Navigation`；详情面板未及时出现返回 `StageError::Timeout`；关键 selector 缺失返回 `StageError::SelectorMissing`；批量编排返回 opened/skipped 报告。
+- DoD（可自检的完成定义）：新增阶段4测试先红后绿；点击后必须等待 detail panel + business name selector；批量编排中单条 Navigation/Timeout/SelectorMissing/Parse 失败记录 skipped 并继续下一条，Captcha/ManualIntervention 等全局阻断不吞；真实 chromiumoxide 适配器只通过 `selectors.rs` 获取可变 DOM selector；`cargo test` 全量通过。
 - 明确不做：不解析详情字段、不落库、不处理新开标签或重定向、不做真实 Google 手动采集。
 - 规模（S·M·L）：S
 

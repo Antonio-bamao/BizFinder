@@ -80,7 +80,7 @@ impl Business {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlaceRef {
     pub index: usize,
     pub title: String,
