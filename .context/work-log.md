@@ -57,3 +57,10 @@
 - 结果：阶段4 已具备可测边界和真实 DOM 适配器，后续阶段5 可在已打开的详情面板上提取 Business 字段。
 - 验证：m2_stage4_open_detail 先因缺少 detail 模块红灯，补实现后 3 个测试通过。
 - 下一步：运行全量验证并提交阶段4，然后继续 M2 阶段5：提取详情字段。
+
+## 2026-06-11 22:53｜完成 M2 阶段5 提取详情字段
+- 目标：完成 M2 阶段5：提取详情字段。
+- 动作：按 TDD 添加 m2_stage5_extract_detail 测试；新增 BusinessDetailSnapshot、BusinessDetailDriver、extract_detail_with_driver；复用 ChromiumoxideDetailPanelDriver 读取 detail panel 中的名称、电话、地址、网站和来源 URL，并通过 Business::from_scraped 校验必填字段。
+- 结果：阶段5 已具备可测 Business 组装边界和真实 DOM 适配器，后续阶段6 可处理单条 Business 的输出/保存。
+- 验证：m2_stage5_extract_detail 先因缺少提取 API 红灯，补实现后 4 个测试通过。
+- 下一步：运行全量验证并提交阶段5，然后继续 M2 阶段6：输出/保存单条 Business。

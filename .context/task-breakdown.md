@@ -58,6 +58,15 @@
 - 明确不做：不解析详情字段、不落库、不处理新开标签或重定向、不做真实 Google 手动采集。
 - 规模（S·M·L）：S
 
+### 任务卡：阶段5 提取详情字段
+
+- 目标：在已打开且可解析的详情面板中读取商家名称、电话、地址、网站和来源 URL，并组装为 `Business`。
+- 输入：已打开的详情面板、`PlaceRef` 作为来源 URL 兜底。
+- 输出：合法 `Business`；商家名称或来源 URL 缺失返回 `StageError::Parse`；关键 DOM selector 缺失返回 `StageError::SelectorMissing`；浏览器执行失败返回 `StageError::Navigation`。
+- DoD（可自检的完成定义）：新增阶段5测试先红后绿；可选字段缺失不阻断；字段 trim 后写入 `Business`；真实 chromiumoxide 适配器只通过 `selectors.rs` 获取可变 DOM selector；`cargo test` 全量通过。
+- 明确不做：不做电话号码规范化、不推断社交链接、不解析坐标、不落库、不做真实 Google 手动采集。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。
