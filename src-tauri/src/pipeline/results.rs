@@ -4,6 +4,9 @@ use chromiumoxide::Page;
 use serde::Deserialize;
 
 use crate::domain::{PlaceRef, StageError};
+use crate::pipeline::rate_limit::{
+    InteractionAction, InteractionDelayer, RandomInteractionDelayer,
+};
 use crate::pipeline::selectors::GOOGLE_MAPS_SELECTORS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +30,15 @@ pub trait ResultListDriver {
 pub async fn scroll_results_with_driver(
     driver: &impl ResultListDriver,
     options: ScrollResultsOptions,
+) -> Result<Vec<PlaceRef>, StageError> {
+    scroll_results_with_rate_limit_and_driver(driver, options, &RandomInteractionDelayer::default())
+        .await
+}
+
+pub async fn scroll_results_with_rate_limit_and_driver(
+    driver: &impl ResultListDriver,
+    options: ScrollResultsOptions,
+    delayer: &impl InteractionDelayer,
 ) -> Result<Vec<PlaceRef>, StageError> {
     if options.target_count == 0 {
         return Ok(Vec::new());
@@ -59,6 +71,7 @@ pub async fn scroll_results_with_driver(
             return Ok(latest);
         }
 
+        delayer.wait_before(InteractionAction::PageTurn).await?;
         driver.scroll_to_end().await?;
     }
 

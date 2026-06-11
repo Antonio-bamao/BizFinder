@@ -5,6 +5,9 @@ use chromiumoxide::Page;
 use serde::Deserialize;
 
 use crate::domain::{Business, PlaceRef, StageError};
+use crate::pipeline::rate_limit::{
+    InteractionAction, InteractionDelayer, RandomInteractionDelayer,
+};
 use crate::pipeline::selectors::GOOGLE_MAPS_SELECTORS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,11 +24,13 @@ pub trait DetailPanelDriver {
     ) -> impl Future<Output = Result<(), StageError>> + Send;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BusinessDetailSnapshot {
     pub name: String,
     pub phone_raw: Option<String>,
     pub address: Option<String>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
     pub website: Option<String>,
     pub source_url: Option<String>,
 }
@@ -41,6 +46,22 @@ pub async fn open_detail_with_driver(
     place: &PlaceRef,
     options: OpenDetailOptions,
 ) -> Result<(), StageError> {
+    open_detail_with_rate_limit_and_driver(
+        driver,
+        place,
+        options,
+        &RandomInteractionDelayer::default(),
+    )
+    .await
+}
+
+pub async fn open_detail_with_rate_limit_and_driver(
+    driver: &impl DetailPanelDriver,
+    place: &PlaceRef,
+    options: OpenDetailOptions,
+    delayer: &impl InteractionDelayer,
+) -> Result<(), StageError> {
+    delayer.wait_before(InteractionAction::Click).await?;
     driver.click_result(place).await?;
     driver.wait_for_detail_panel(options.detail_timeout).await
 }
@@ -55,8 +76,19 @@ pub async fn extract_detail_with_driver(
 
     let mut business = Business::from_scraped(snapshot.name, source_url)?;
     business.phone_raw = trim_optional(snapshot.phone_raw);
-    business.phone = business.phone_raw.clone();
+    business.phone = business
+        .phone_raw
+        .as_deref()
+        .and_then(normalize_phone_e164_text);
     business.address = trim_optional(snapshot.address);
+    let coordinates = snapshot
+        .lat
+        .zip(snapshot.lng)
+        .or_else(|| parse_coordinates_from_maps_url(&business.source_url));
+    if let Some((lat, lng)) = coordinates {
+        business.lat = Some(lat);
+        business.lng = Some(lng);
+    }
     business.website = trim_optional(snapshot.website);
 
     Ok(business)
@@ -255,6 +287,8 @@ impl BusinessDetailDriver for ChromiumoxideDetailPanelDriver {
       name: "",
       phoneRaw: null,
       address: null,
+      lat: null,
+      lng: null,
       website: null,
       sourceUrl: window.location.href
     }};
@@ -268,6 +302,8 @@ impl BusinessDetailDriver for ChromiumoxideDetailPanelDriver {
       name: "",
       phoneRaw: null,
       address: null,
+      lat: null,
+      lng: null,
       website: null,
       sourceUrl: window.location.href
     }};
@@ -309,9 +345,25 @@ impl BusinessDetailDriver for ChromiumoxideDetailPanelDriver {
     name: (nameElement.textContent || "").trim(),
     phoneRaw: textFrom({phone_selector}),
     address: textFrom({address_selector}),
+    lat: coordinateFromUrl(window.location.href, "lat"),
+    lng: coordinateFromUrl(window.location.href, "lng"),
     website: websiteFrom({website_selector}),
     sourceUrl: window.location.href
   }};
+
+  function coordinateFromUrl(url, axis) {{
+    const dataMatch = url.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);
+    if (dataMatch) {{
+      return Number(axis === "lat" ? dataMatch[1] : dataMatch[2]);
+    }}
+
+    const atMatch = url.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+    if (atMatch) {{
+      return Number(axis === "lat" ? atMatch[1] : atMatch[2]);
+    }}
+
+    return null;
+  }}
 }})()
 "#
             );
@@ -339,6 +391,8 @@ impl BusinessDetailDriver for ChromiumoxideDetailPanelDriver {
                 name: snapshot.name,
                 phone_raw: snapshot.phone_raw,
                 address: snapshot.address,
+                lat: snapshot.lat,
+                lng: snapshot.lng,
                 website: snapshot.website,
                 source_url: snapshot.source_url,
             })
@@ -354,6 +408,8 @@ struct DomBusinessDetailSnapshot {
     name: String,
     phone_raw: Option<String>,
     address: Option<String>,
+    lat: Option<f64>,
+    lng: Option<f64>,
     website: Option<String>,
     source_url: Option<String>,
 }
@@ -366,4 +422,81 @@ fn trim_optional(value: Option<String>) -> Option<String> {
     value
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+fn normalize_phone_e164_text(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let mut normalized = String::new();
+    let mut saw_digit = false;
+    for character in trimmed.chars() {
+        if character == '+' && !saw_digit && !normalized.starts_with('+') {
+            normalized.push('+');
+        } else if character.is_ascii_digit() {
+            saw_digit = true;
+            normalized.push(character);
+        }
+    }
+
+    if normalized.starts_with("00") {
+        normalized.replace_range(0..2, "+");
+    }
+
+    let digit_count = normalized
+        .chars()
+        .filter(|character| character.is_ascii_digit())
+        .count();
+    if digit_count < 6 {
+        return None;
+    }
+
+    Some(normalized)
+}
+
+fn parse_coordinates_from_maps_url(url: &str) -> Option<(f64, f64)> {
+    parse_coordinates_after_marker(url, "!3d", "!4d")
+        .or_else(|| parse_at_coordinates(url))
+        .filter(|(lat, lng)| valid_coordinate(*lat, *lng))
+}
+
+fn parse_coordinates_after_marker(
+    url: &str,
+    lat_marker: &str,
+    lng_marker: &str,
+) -> Option<(f64, f64)> {
+    let lat_start = url.find(lat_marker)? + lat_marker.len();
+    let lat_end = lat_start + coordinate_len(&url[lat_start..]);
+    let lng_marker_start = url[lat_end..].find(lng_marker)? + lat_end + lng_marker.len();
+    let lng_end = lng_marker_start + coordinate_len(&url[lng_marker_start..]);
+
+    Some((
+        url[lat_start..lat_end].parse().ok()?,
+        url[lng_marker_start..lng_end].parse().ok()?,
+    ))
+}
+
+fn parse_at_coordinates(url: &str) -> Option<(f64, f64)> {
+    let start = url.find('@')? + 1;
+    let rest = &url[start..];
+    let comma = rest.find(',')?;
+    let lat = &rest[..comma];
+    let lng_start = comma + 1;
+    let lng_end = lng_start + coordinate_len(&rest[lng_start..]);
+
+    Some((lat.parse().ok()?, rest[lng_start..lng_end].parse().ok()?))
+}
+
+fn coordinate_len(value: &str) -> usize {
+    value
+        .chars()
+        .take_while(|character| character.is_ascii_digit() || matches!(character, '-' | '.'))
+        .map(char::len_utf8)
+        .sum()
+}
+
+fn valid_coordinate(lat: f64, lng: f64) -> bool {
+    (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng)
 }

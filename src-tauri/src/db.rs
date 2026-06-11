@@ -67,7 +67,7 @@ pub async fn transition_job_status_with_pool(
     }
 
     let next_cursor = last_cursor.or(current.1);
-    let next_error = if next_status == JobStatus::Failed {
+    let next_error = if matches!(next_status, JobStatus::Paused | JobStatus::Failed) {
         error_summary
     } else {
         None
@@ -94,6 +94,16 @@ WHERE id = ?
     .map_err(|error| StageError::Storage(error.to_string()))?;
 
     Ok(next_status)
+}
+
+pub async fn pause_job_for_manual_intervention_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    last_cursor: Option<String>,
+    reason: String,
+) -> Result<JobStatus, StageError> {
+    transition_job_status_with_pool(pool, job_id, JobStatus::Paused, last_cursor, Some(reason))
+        .await
 }
 
 pub async fn upsert_business(

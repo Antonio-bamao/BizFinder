@@ -1,5 +1,6 @@
 pub mod browser;
 pub mod detail;
+pub mod rate_limit;
 pub mod results;
 pub mod selectors;
 
@@ -10,10 +11,13 @@ use crate::environment::{
 use crate::paths::AppPaths;
 use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader, PageLoader};
 use detail::{
-    extract_detail_with_driver, open_detail_with_driver, NoopBusinessDetailDriver,
+    extract_detail_with_driver, open_detail_with_rate_limit_and_driver, NoopBusinessDetailDriver,
     NoopDetailPanelDriver, OpenDetailOptions,
 };
-use results::{scroll_results_with_driver, NoopResultListDriver, ScrollResultsOptions};
+use rate_limit::NoInteractionDelayer;
+use results::{
+    scroll_results_with_rate_limit_and_driver, NoopResultListDriver, ScrollResultsOptions,
+};
 use std::time::Duration;
 
 pub async fn build_search_url(region: &str, keyword: &str) -> Result<String, StageError> {
@@ -122,7 +126,8 @@ pub async fn scroll_results(target: usize) -> Result<Vec<PlaceRef>, StageError> 
         max_scroll_rounds: 50,
     };
 
-    scroll_results_with_driver(&NoopResultListDriver, options).await
+    scroll_results_with_rate_limit_and_driver(&NoopResultListDriver, options, &NoInteractionDelayer)
+        .await
 }
 
 pub async fn open_detail(place: &PlaceRef) -> Result<(), StageError> {
@@ -130,7 +135,13 @@ pub async fn open_detail(place: &PlaceRef) -> Result<(), StageError> {
         detail_timeout: Duration::from_secs(15),
     };
 
-    open_detail_with_driver(&NoopDetailPanelDriver, place, options).await
+    open_detail_with_rate_limit_and_driver(
+        &NoopDetailPanelDriver,
+        place,
+        options,
+        &NoInteractionDelayer,
+    )
+    .await
 }
 
 pub async fn extract_detail(place: &PlaceRef) -> Result<Business, StageError> {

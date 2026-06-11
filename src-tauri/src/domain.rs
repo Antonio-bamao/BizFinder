@@ -158,6 +158,8 @@ pub enum StageError {
     Parse(String),
     #[error("storage error: {0}")]
     Storage(String),
+    #[error("manual intervention required: {0}")]
+    ManualInterventionRequired(String),
     #[error("not implemented: {0}")]
     NotImplemented(String),
 }
@@ -172,6 +174,7 @@ impl StageError {
             Self::Timeout(_) => "timeout",
             Self::Parse(_) => "parse",
             Self::Storage(_) => "storage",
+            Self::ManualInterventionRequired(_) => "manual_intervention_required",
             Self::NotImplemented(_) => "not_implemented",
         }
     }

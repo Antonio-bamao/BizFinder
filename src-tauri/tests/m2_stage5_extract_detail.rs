@@ -9,8 +9,10 @@ use bizfinder_core::pipeline::detail::{
 async fn extract_detail_builds_business_from_detail_snapshot() {
     let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
         name: "  Azul Football Shirts  ".to_string(),
-        phone_raw: Some("  +34 900 123 456  ".to_string()),
+        phone_raw: Some("  Teléfono: +34 900 123 456  ".to_string()),
         address: Some("  Carrer de Mallorca 1, Barcelona  ".to_string()),
+        lat: Some(41.390205),
+        lng: Some(2.154007),
         website: Some("  https://azul.example  ".to_string()),
         source_url: Some("  https://www.google.com/maps/place/azul  ".to_string()),
     }));
@@ -20,8 +22,13 @@ async fn extract_detail_builds_business_from_detail_snapshot() {
         .expect("extract detail");
 
     assert_eq!(business.name, "Azul Football Shirts");
-    assert_eq!(business.phone.as_deref(), Some("+34 900 123 456"));
-    assert_eq!(business.phone_raw.as_deref(), Some("+34 900 123 456"));
+    assert_eq!(business.phone.as_deref(), Some("+34900123456"));
+    assert_eq!(
+        business.phone_raw.as_deref(),
+        Some("Teléfono: +34 900 123 456")
+    );
+    assert_eq!(business.lat, Some(41.390205));
+    assert_eq!(business.lng, Some(2.154007));
     assert_eq!(
         business.address.as_deref(),
         Some("Carrer de Mallorca 1, Barcelona")
@@ -34,11 +41,57 @@ async fn extract_detail_builds_business_from_detail_snapshot() {
 }
 
 #[tokio::test]
+async fn extract_detail_keeps_phone_as_text_to_avoid_scientific_notation() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Long Phone Shop".to_string(),
+        phone_raw: Some("0034 600 123 456 789".to_string()),
+        address: None,
+        lat: None,
+        lng: None,
+        website: None,
+        source_url: Some("https://www.google.com/maps/place/long-phone".to_string()),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.phone.as_deref(), Some("+34600123456789"));
+    assert_eq!(business.phone_raw.as_deref(), Some("0034 600 123 456 789"));
+    assert!(!business.phone.unwrap().contains('E'));
+}
+
+#[tokio::test]
+async fn extract_detail_parses_coordinates_from_google_maps_url_when_snapshot_lacks_them() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Coordinate Source".to_string(),
+        phone_raw: None,
+        address: None,
+        lat: None,
+        lng: None,
+        website: None,
+        source_url: Some(
+            "https://www.google.com/maps/place/Coordinate/@41.397158,2.160873,17z/data=!3d41.397158!4d2.160873"
+                .to_string(),
+        ),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.lat, Some(41.397158));
+    assert_eq!(business.lng, Some(2.160873));
+}
+
+#[tokio::test]
 async fn extract_detail_uses_place_url_when_snapshot_source_url_is_empty() {
     let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
         name: "Fallback Source".to_string(),
         phone_raw: None,
         address: None,
+        lat: None,
+        lng: None,
         website: None,
         source_url: None,
     }));
@@ -59,6 +112,8 @@ async fn extract_detail_rejects_missing_business_name() {
         name: " ".to_string(),
         phone_raw: None,
         address: None,
+        lat: None,
+        lng: None,
         website: None,
         source_url: Some("https://www.google.com/maps/place/blank".to_string()),
     }));
@@ -128,6 +183,9 @@ fn stage_error_to_test_error(error: &StageError) -> StageError {
         StageError::Timeout(message) => StageError::Timeout(message.clone()),
         StageError::Parse(message) => StageError::Parse(message.clone()),
         StageError::Storage(message) => StageError::Storage(message.clone()),
+        StageError::ManualInterventionRequired(message) => {
+            StageError::ManualInterventionRequired(message.clone())
+        }
         StageError::NotImplemented(message) => StageError::NotImplemented(message.clone()),
     }
 }

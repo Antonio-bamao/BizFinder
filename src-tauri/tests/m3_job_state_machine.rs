@@ -1,5 +1,6 @@
 use bizfinder_core::db::{
-    create_job_with_pool, job_status_with_pool, transition_job_status_with_pool,
+    create_job_with_pool, job_status_with_pool, pause_job_for_manual_intervention_with_pool,
+    transition_job_status_with_pool,
 };
 use bizfinder_core::domain::{JobStatus, SearchInput, StageError};
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
@@ -66,6 +67,40 @@ async fn running_job_can_pause_with_last_cursor_and_resume() {
     assert_eq!(
         job_status_with_pool(&pool, job_id).await.expect("status"),
         JobStatus::Running
+    );
+}
+
+#[tokio::test]
+async fn running_job_can_pause_for_manual_navigation_intervention_with_reason() {
+    let pool = test_pool().await;
+    let job_id = create_job_with_pool(&pool, &search_input())
+        .await
+        .expect("create job");
+
+    transition_job_status_with_pool(&pool, job_id, JobStatus::Running, None, None)
+        .await
+        .expect("start job");
+    pause_job_for_manual_intervention_with_pool(
+        &pool,
+        job_id,
+        Some("navigation:google_consent".to_string()),
+        "google_consent: automatic consent handling failed".to_string(),
+    )
+    .await
+    .expect("pause for manual intervention");
+
+    let row: (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT status, last_cursor, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("paused row");
+
+    assert_eq!(row.0, "paused");
+    assert_eq!(row.1.as_deref(), Some("navigation:google_consent"));
+    assert_eq!(
+        row.2.as_deref(),
+        Some("google_consent: automatic consent handling failed")
     );
 }
 

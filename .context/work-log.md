@@ -92,3 +92,38 @@
 - 结果：真实 Google smoke 已能提取真实商家；M3 任务状态机 pending/running/paused/done/failed 已具备最小契约。
 - 验证：m2_google_smoke COUNT=3 headless 通过；m2_google_smoke visible COUNT=1 通过；m3_job_state_machine 4 个测试通过。
 - 下一步：按看板继续 M3 限速 + 随机延迟（点击/翻页 2-6 秒随机）。
+
+## 2026-06-12 00:14｜完成 M3 限速 + 随机延迟
+- 目标：完成 M3 限速 + 随机延迟
+- 动作：按 TDD 添加点击前延迟、滚动/翻页前延迟和默认 2-6 秒采样范围测试；新增 pipeline::rate_limit；默认真实 with_driver 入口使用 RandomInteractionDelayer，单元测试显式注入 NoInteractionDelayer。
+- 结果：M3 限速随机延迟卡已完成，真实点击和翻页入口默认在交互前等待 2-6 秒随机时长，未触碰重试、验证码、resume 或前端配置。
+- 验证：先看到 focused tests 因缺少 rate_limit 和限速入口红灯；实现后 cargo test --test m2_stage3_scroll_results --test m2_stage4_open_detail --test m3_rate_limit 通过；cargo test 全量通过。
+- 下一步：按看板继续 M3 导航失败指数退避重试 + consent/区域重定向处理。
+
+## 2026-06-12 01:58｜完成 M3 导航失败重试与 consent/区域重定向识别归因
+- 目标：完成 M3 导航失败重试与 consent/区域重定向识别归因
+- 动作：按用户确认的节奏先实现第 1 步识别+归因；为 load_page 增加 NavigationOutcome、NavigationRetryOptions、NavigationRetryDelayer 和 load_page_with_retry_and_driver；默认导航最多 3 次尝试并指数退避；成功后根据最终 URL 归因 google_consent 与 google_regional_redirect；补 m2_stage2_load_page 红绿测试。
+- 结果：页面加载阶段已具备导航失败指数退避重试，以及 consent/区域重定向单独归因基础；本轮未实现自动点击 consent、写 cookie、hl/gl 固定或 paused 手动恢复。
+- 验证：cargo test --test m2_stage2_load_page 先红后绿，8 个测试通过；cargo test 全量通过，ignored 真实 Google smoke 未运行。
+- 下一步：继续本卡自动处理阶段：consent 自动点同意 / 写 consent cookie，区域重定向跟随或 URL 固定 hl/gl，失败降级到 paused + 用户手动恢复。
+
+## 2026-06-12 02:06｜完成 M3 consent/区域重定向自动处理与失败暂停降级
+- 目标：完成 M3 consent/区域重定向自动处理与失败暂停降级
+- 动作：按 TDD 补自动处理阶段测试；新增 NavigationInterruption/NavigationInterruptionKind、NavigationOutcome::handled_interruption、PageLoader::resolve_interruption；ChromiumoxidePageLoader 在 consent 页尝试点击同意/写 CONSENT cookie 后回到原始 Maps URL；区域 Google Maps 域名按已跟随重定向接受；新增 StageError::ManualInterventionRequired；新增 pause_job_for_manual_intervention_with_pool 并让 paused 保留 error_summary。
+- 结果：导航失败指数退避重试 + consent/区域重定向处理卡已完成：可自动处理 consent/区域重定向，自动处理失败时返回 manual_intervention_required，并可把 running job 暂停且记录 last_cursor/error_summary。
+- 验证：cargo test --test m2_stage2_load_page --test m3_job_state_machine 通过；cargo test 全量通过。
+- 下一步：按看板继续 M3 验证码检测 → 暂停弹窗 → 用户过验证 → resume。
+
+## 2026-06-12 02:20｜同步新版落地计划和任务看板
+- 目标：同步新版落地计划和任务看板
+- 动作：读取新版工程设计文档 v1 与开发任务看板 711dc1dfce70828cb0fb8112158cc7ac；对比当前 .context；补齐 task-breakdown 中 M3 BrowserDriver/stealth、M4 前端地图实景、M5 导出任务管理与云端额度客户端、M6 测试验收打包任务；更新 master-plan 阶段说明；更新 design 的 BrowserDriver、实景查看、云端额度边界；记录 ADR-003 与 ADR-004；刷新 current-status 的计划同步说明。
+- 结果：项目日志和上下文已对齐新版落地计划/任务看板；当前实现进度保持不变，下一步仍是 M3 验证码检测 → 暂停弹窗 → 用户过验证 → resume。
+- 验证：待运行 validate_context.py 校验上下文结构。
+- 下一步：运行上下文校验；通过后继续 M3 验证码检测与暂停恢复卡。
+
+## 2026-06-12 02:38｜补齐 M2 阶段5 坐标解析与电话 E.164
+- 目标：补齐 M2 阶段5 坐标解析与电话 E.164
+- 动作：按 TDD 为 m2_stage5_extract_detail 增加 E.164 字符串电话、避免科学计数法、snapshot 坐标和 Google Maps URL 坐标兜底测试；扩展 BusinessDetailSnapshot/DOM snapshot lat,lng；实现电话文本规整（不做数字转换）和 !3d/!4d、/@lat,lng URL 坐标解析。
+- 结果：阶段5 已能输出 phone_raw 原始文本、phone E.164 字符串、lat/lng 坐标；电话全程作为 String 处理，不会进入科学计数法。
+- 验证：cargo test --test m2_stage5_extract_detail 先红后绿，6 个测试通过；cargo test 全量通过。
+- 下一步：继续补前置缺口：阶段4 单条失败跳过继续，或先确认阶段6 去重口径（Duplicate/Ignore vs Updated）。

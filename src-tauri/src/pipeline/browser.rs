@@ -35,18 +35,151 @@ pub struct BrowserDiagnosticsConfig {
     pub place_index: Option<usize>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavigationOutcome {
+    pub final_url: String,
+    handled_interruptions: Vec<NavigationInterruptionKind>,
+}
+
+impl NavigationOutcome {
+    pub fn loaded(final_url: impl Into<String>) -> Self {
+        Self {
+            final_url: final_url.into(),
+            handled_interruptions: Vec::new(),
+        }
+    }
+
+    pub fn handled_interruption(
+        final_url: impl Into<String>,
+        kind: NavigationInterruptionKind,
+    ) -> Self {
+        Self {
+            final_url: final_url.into(),
+            handled_interruptions: vec![kind],
+        }
+    }
+
+    fn has_handled(&self, kind: NavigationInterruptionKind) -> bool {
+        self.handled_interruptions.contains(&kind)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavigationInterruptionKind {
+    GoogleConsent,
+    GoogleRegionalRedirect,
+}
+
+impl NavigationInterruptionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::GoogleConsent => "google_consent",
+            Self::GoogleRegionalRedirect => "google_regional_redirect",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NavigationInterruption {
+    pub kind: NavigationInterruptionKind,
+    pub final_url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NavigationRetryOptions {
+    pub max_attempts: usize,
+    pub initial_backoff: Duration,
+}
+
+impl NavigationRetryOptions {
+    pub fn no_retry() -> Self {
+        Self {
+            max_attempts: 1,
+            initial_backoff: Duration::from_millis(0),
+        }
+    }
+
+    fn attempts(self) -> usize {
+        self.max_attempts.max(1)
+    }
+
+    fn delay_for_failure(self, failed_attempt: usize) -> Duration {
+        let multiplier = 1_u32
+            .checked_shl(failed_attempt.saturating_sub(1) as u32)
+            .unwrap_or(u32::MAX);
+        self.initial_backoff.saturating_mul(multiplier)
+    }
+}
+
+impl Default for NavigationRetryOptions {
+    fn default() -> Self {
+        Self {
+            max_attempts: 3,
+            initial_backoff: Duration::from_millis(500),
+        }
+    }
+}
+
+pub trait NavigationRetryDelayer {
+    fn wait_before_retry(
+        &self,
+        attempt: usize,
+        delay: Duration,
+    ) -> impl Future<Output = Result<(), StageError>> + Send;
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TokioNavigationRetryDelayer;
+
+impl NavigationRetryDelayer for TokioNavigationRetryDelayer {
+    fn wait_before_retry(
+        &self,
+        _attempt: usize,
+        delay: Duration,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async move {
+            tokio::time::sleep(delay).await;
+            Ok(())
+        }
+    }
+}
+
 pub trait PageLoader {
     fn load(
         &self,
         options: &BrowserLaunchOptions,
         url: &str,
-    ) -> impl Future<Output = Result<(), StageError>> + Send;
+    ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send;
+
+    fn resolve_interruption(
+        &self,
+        options: &BrowserLaunchOptions,
+        requested_url: &str,
+        interruption: NavigationInterruption,
+    ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send;
 }
 
 pub async fn load_page_with_driver(
     driver: &impl PageLoader,
     options: &BrowserLaunchOptions,
     url: &str,
+) -> Result<(), StageError> {
+    load_page_with_retry_and_driver(
+        driver,
+        options,
+        url,
+        NavigationRetryOptions::default(),
+        &TokioNavigationRetryDelayer,
+    )
+    .await
+}
+
+pub async fn load_page_with_retry_and_driver(
+    driver: &impl PageLoader,
+    options: &BrowserLaunchOptions,
+    url: &str,
+    retry_options: NavigationRetryOptions,
+    delayer: &impl NavigationRetryDelayer,
 ) -> Result<(), StageError> {
     validate_navigation_url(url)?;
     fs::create_dir_all(&options.profile_dir).map_err(|error| {
@@ -56,13 +189,49 @@ pub async fn load_page_with_driver(
         ))
     })?;
 
-    driver
-        .load(options, url)
-        .await
-        .map_err(|error| match error {
-            StageError::Navigation(_) => error,
-            other => StageError::Navigation(other.to_string()),
-        })
+    let attempts = retry_options.attempts();
+
+    for attempt in 1..=attempts {
+        match driver.load(options, url).await {
+            Ok(outcome) => return resolve_navigation_outcome(driver, options, url, outcome).await,
+            Err(error) => {
+                let retryable = is_retryable_navigation_error(&error);
+                let mapped = map_navigation_error(error);
+
+                if !retryable || attempt == attempts {
+                    return Err(mapped);
+                }
+
+                delayer
+                    .wait_before_retry(attempt, retry_options.delay_for_failure(attempt))
+                    .await?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+async fn resolve_navigation_outcome(
+    driver: &impl PageLoader,
+    options: &BrowserLaunchOptions,
+    requested_url: &str,
+    mut outcome: NavigationOutcome,
+) -> Result<(), StageError> {
+    for _ in 0..2 {
+        match classify_navigation_outcome(requested_url, &outcome)? {
+            NavigationClassification::Ready => return Ok(()),
+            NavigationClassification::Interrupted(interruption) => {
+                outcome = driver
+                    .resolve_interruption(options, requested_url, interruption)
+                    .await?;
+            }
+        }
+    }
+
+    Err(StageError::ManualInterventionRequired(
+        "navigation remained interrupted after automatic handling".to_string(),
+    ))
 }
 
 fn validate_navigation_url(url: &str) -> Result<(), StageError> {
@@ -77,12 +246,96 @@ fn validate_navigation_url(url: &str) -> Result<(), StageError> {
 
 pub struct ChromiumoxidePageLoader;
 
+impl ChromiumoxidePageLoader {
+    async fn resolve_google_consent(
+        &self,
+        options: &BrowserLaunchOptions,
+        requested_url: &str,
+        consent_url: &str,
+    ) -> Result<NavigationOutcome, StageError> {
+        let mut config = BrowserConfig::builder()
+            .chrome_executable(&options.chrome_executable)
+            .user_data_dir(&options.profile_dir)
+            .request_timeout(Duration::from_secs(options.navigation_timeout_secs));
+
+        if options.visible {
+            config = config.with_head();
+        }
+
+        let (mut browser, mut handler) = Browser::launch(
+            config
+                .build()
+                .map_err(|error| StageError::Navigation(error.to_string()))?,
+        )
+        .await
+        .map_err(|error| StageError::Navigation(error.to_string()))?;
+
+        let handler_task = tokio::spawn(async move {
+            while let Some(event) = handler.next().await {
+                if let Err(error) = event {
+                    tracing::warn!(
+                        error = error.to_string().as_str(),
+                        "browser handler skipped CDP event"
+                    );
+                }
+            }
+        });
+
+        let page = browser
+            .new_page("about:blank")
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+
+        page.goto(consent_url)
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        let _ = page
+            .evaluate_expression(CONSENT_ACCEPT_SCRIPT)
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+
+        page.goto(requested_url)
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        let final_url: String = page
+            .evaluate_expression("window.location.href")
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?
+            .into_value()
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+
+        browser
+            .close()
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        handler_task.abort();
+
+        let outcome = NavigationOutcome::handled_interruption(
+            final_url,
+            NavigationInterruptionKind::GoogleConsent,
+        );
+        if outcome
+            .final_url
+            .to_ascii_lowercase()
+            .contains("consent.google.")
+        {
+            return Err(StageError::ManualInterventionRequired(format!(
+                "google_consent: automatic consent handling failed final_url={}",
+                outcome.final_url
+            )));
+        }
+
+        Ok(outcome)
+    }
+}
+
 impl PageLoader for ChromiumoxidePageLoader {
     fn load(
         &self,
         options: &BrowserLaunchOptions,
         url: &str,
-    ) -> impl Future<Output = Result<(), StageError>> + Send {
+    ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send {
         async move {
             let mut config = BrowserConfig::builder()
                 .chrome_executable(&options.chrome_executable)
@@ -123,6 +376,12 @@ impl PageLoader for ChromiumoxidePageLoader {
             page.goto(url)
                 .await
                 .map_err(|error| StageError::Navigation(error.to_string()))?;
+            let final_url: String = page
+                .evaluate_expression("window.location.href")
+                .await
+                .map_err(|error| StageError::Navigation(error.to_string()))?
+                .into_value()
+                .map_err(|error| StageError::Navigation(error.to_string()))?;
 
             browser
                 .close()
@@ -133,10 +392,162 @@ impl PageLoader for ChromiumoxidePageLoader {
             }
             handler_task.abort();
 
-            Ok(())
+            Ok(NavigationOutcome::loaded(final_url))
+        }
+    }
+
+    fn resolve_interruption(
+        &self,
+        options: &BrowserLaunchOptions,
+        requested_url: &str,
+        interruption: NavigationInterruption,
+    ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send {
+        async move {
+            match interruption.kind {
+                NavigationInterruptionKind::GoogleConsent => {
+                    self.resolve_google_consent(options, requested_url, &interruption.final_url)
+                        .await
+                }
+                NavigationInterruptionKind::GoogleRegionalRedirect => {
+                    Ok(NavigationOutcome::handled_interruption(
+                        interruption.final_url,
+                        NavigationInterruptionKind::GoogleRegionalRedirect,
+                    ))
+                }
+            }
         }
     }
 }
+
+fn is_retryable_navigation_error(error: &StageError) -> bool {
+    matches!(error, StageError::Navigation(_) | StageError::Timeout(_))
+}
+
+fn map_navigation_error(error: StageError) -> StageError {
+    match error {
+        StageError::Navigation(_) | StageError::Timeout(_) => error,
+        other => StageError::Navigation(other.to_string()),
+    }
+}
+
+enum NavigationClassification {
+    Ready,
+    Interrupted(NavigationInterruption),
+}
+
+fn classify_navigation_outcome(
+    requested_url: &str,
+    outcome: &NavigationOutcome,
+) -> Result<NavigationClassification, StageError> {
+    let final_url = outcome.final_url.as_str();
+    let final_lower = final_url.to_ascii_lowercase();
+    if final_lower.contains("consent.google.") {
+        if outcome.has_handled(NavigationInterruptionKind::GoogleConsent) {
+            return Err(StageError::ManualInterventionRequired(format!(
+                "google_consent: automatic handling did not leave consent page final_url={final_url}"
+            )));
+        }
+
+        return Ok(NavigationClassification::Interrupted(
+            NavigationInterruption {
+                kind: NavigationInterruptionKind::GoogleConsent,
+                final_url: final_url.to_string(),
+            },
+        ));
+    }
+
+    let requested_host = http_host(requested_url).unwrap_or_default();
+    let final_host = http_host(final_url).unwrap_or_default();
+    if is_google_maps_url(final_url)
+        && is_google_host(requested_host)
+        && is_google_host(final_host)
+        && !same_google_region(requested_host, final_host)
+    {
+        if outcome.has_handled(NavigationInterruptionKind::GoogleRegionalRedirect) {
+            return Ok(NavigationClassification::Ready);
+        }
+
+        return Ok(NavigationClassification::Interrupted(
+            NavigationInterruption {
+                kind: NavigationInterruptionKind::GoogleRegionalRedirect,
+                final_url: final_url.to_string(),
+            },
+        ));
+    }
+
+    Ok(NavigationClassification::Ready)
+}
+
+fn is_google_maps_url(url: &str) -> bool {
+    url.to_ascii_lowercase().contains("/maps")
+}
+
+fn is_google_host(host: &str) -> bool {
+    host == "google.com" || host == "www.google.com" || host.starts_with("www.google.")
+}
+
+fn same_google_region(left: &str, right: &str) -> bool {
+    normalize_google_host(left) == normalize_google_host(right)
+}
+
+fn normalize_google_host(host: &str) -> &str {
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
+fn http_host(url: &str) -> Option<&str> {
+    let without_scheme = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let host = without_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default()
+        .split(':')
+        .next()
+        .unwrap_or_default();
+    if host.is_empty() {
+        None
+    } else {
+        Some(host)
+    }
+}
+
+const CONSENT_ACCEPT_SCRIPT: &str = r#"
+(() => {
+  const labels = [
+    "accept all",
+    "i agree",
+    "agree",
+    "accept",
+    "aceptar todo",
+    "acepto",
+    "aceptar",
+    "tout accepter",
+    "j'accepte",
+    "alle akzeptieren",
+    "ich stimme zu",
+    "同意",
+    "接受"
+  ];
+  const textOf = (element) => (
+    element.innerText ||
+    element.value ||
+    element.getAttribute("aria-label") ||
+    element.textContent ||
+    ""
+  ).trim().toLocaleLowerCase();
+  const controls = Array.from(document.querySelectorAll("button, input[type='submit']"));
+  const target = controls.find((control) => labels.some((label) => textOf(control).includes(label)));
+
+  if (target) {
+    target.click();
+    return "clicked";
+  }
+
+  document.cookie = "CONSENT=YES+cb.20210328-17-p0.en+FX+410; path=/; max-age=31536000; SameSite=None; Secure";
+  return "cookie_written";
+})()
+"#;
 
 async fn subscribe_browser_diagnostics(
     page: &chromiumoxide::Page,
