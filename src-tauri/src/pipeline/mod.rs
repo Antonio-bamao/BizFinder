@@ -109,6 +109,7 @@ pub async fn load_page_with_visibility_and_driver(
         profile_dir: paths.browser_profile_dir.clone(),
         visible,
         navigation_timeout_secs: 15,
+        diagnostics: None,
     };
 
     load_page_with_driver(driver, &options, url).await

@@ -85,6 +85,15 @@
 - 明确不做：不订阅 CDP console/page error、不做真实 Google 手动采集、不实现前端 UI 开关接线。
 - 规模（S·M·L）：S
 
+### 任务卡：CDP 订阅浏览器 console / page error 写入日志
+
+- 目标：在真实 chromiumoxide 页面生命周期内订阅浏览器 console 和 page error 事件，并把诊断信息写入本地 JSONL 日志，帮助后续真实 Google 小烟测定位页面加载、脚本和验证码相关问题。
+- 输入：`BrowserDiagnosticsConfig`，包含日志文件路径、`job_id`、阶段名和可选 `place_index`。
+- 输出：`BrowserDiagnosticEvent` JSONL 记录，字段包含 `job_id`、`stage`、`place_index`、`source`、`level`、`message`、`url`、`line_number`、`column_number`；console 事件映射 level，page error 固定为 error。
+- DoD（可自检的完成定义）：新增诊断日志测试先红后绿；chromiumoxide 页面在导航前注册 `Runtime.consoleAPICalled` 和 `Runtime.exceptionThrown` 监听；日志写入失败只记录 tracing warn，不中断主导航；现有可见/隐藏加载路径保持兼容。
+- 明确不做：不做真实 Google 手动采集、不解析 network failure、不实现前端日志查看器、不接 UI 开关。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。

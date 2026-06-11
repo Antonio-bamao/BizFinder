@@ -18,6 +18,7 @@ async fn load_page_creates_profile_dir_and_delegates_navigation() {
         profile_dir: profile_dir.clone(),
         visible: true,
         navigation_timeout_secs: 15,
+        diagnostics: None,
     };
 
     load_page_with_driver(
@@ -45,6 +46,7 @@ async fn load_page_maps_driver_failure_to_navigation_error() {
         profile_dir: temp_dir.path().join("profile"),
         visible: false,
         navigation_timeout_secs: 15,
+        diagnostics: None,
     };
 
     let err = load_page_with_driver(
@@ -68,6 +70,7 @@ async fn load_page_rejects_non_http_urls_before_driver_call() {
         profile_dir: temp_dir.path().join("profile"),
         visible: false,
         navigation_timeout_secs: 15,
+        diagnostics: None,
     };
 
     let err = load_page_with_driver(&driver, &options, "file:///C:/Windows/win.ini")
@@ -105,6 +108,7 @@ async fn load_page_visibility_switch_reaches_browser_launch_options() {
     assert_eq!(calls[0].1.chrome_executable, chrome);
     assert_eq!(calls[0].1.profile_dir, paths.browser_profile_dir);
     assert!(calls[0].1.visible);
+    assert_eq!(calls[0].1.diagnostics, None);
 }
 
 #[derive(Clone)]

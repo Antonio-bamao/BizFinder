@@ -78,3 +78,10 @@
 - 结果：visible=true 已能从高层加载入口传递到 BrowserLaunchOptions，ChromiumoxidePageLoader 继续通过 with_head() 启动有界面浏览器。
 - 验证：m2_stage2_load_page 先因缺少 load_page_with_visibility_and_driver 红灯，补实现后 4 个测试通过。
 - 下一步：运行全量验证并提交可见模式开关，然后继续 CDP 订阅浏览器 console / page error 写入日志。
+
+## 2026-06-11 23:36｜完成看板 CDP 订阅浏览器 console / page error 写入日志
+- 目标：完成看板 CDP 订阅浏览器 console / page error 写入日志
+- 动作：按 TDD 添加 m2_cdp_diagnostics 测试；新增 BrowserDiagnosticEvent/Source/Level 和 JSONL 写入；为 BrowserLaunchOptions 增加 BrowserDiagnosticsConfig；在 ChromiumoxidePageLoader 导航前订阅 Runtime.consoleAPICalled 与 Runtime.exceptionThrown，并把 console/page error 转换为诊断事件落盘。
+- 结果：M2 CDP 诊断日志卡已完成；日志写入失败只记录 tracing warn，不阻断主导航；默认 load_page 路径 diagnostics=None，保持原有隐藏/可见模式行为。
+- 验证：m2_cdp_diagnostics 2 个测试通过；m2_stage2_load_page 4 个测试通过。
+- 下一步：按看板继续做 1-3 条真实 Google 页面小烟测。
