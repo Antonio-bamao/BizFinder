@@ -70,4 +70,11 @@
 - 动作：按 TDD 添加 m2_stage6_save_business 测试；实现 upsert_business_with_pool 和默认本地 upsert_business；首次插入保存 Business 核心字段，同名同地址再次写入更新现有记录；SQLite 错误映射为 StageError::Storage。
 - 结果：M2 六阶段抓取流水线的函数边界已具备，单条 Business 可进入 SQLite；仍未做真实 Google 页面小烟测和 CDP console/page error 日志订阅。
 - 验证：m2_stage6_save_business 先因缺少 upsert_business_with_pool 红灯，补实现后 3 个测试通过。
-- 下一步：运行全量验证并提交阶段6，然后补 CDP console/page error 订阅日志，之后做 1-3 条真实 Google 页面小烟测。
+- 下一步：运行全量验证并提交阶段6，然后按看板顺序补可见模式开关，之后再补 CDP console/page error 订阅日志。
+
+## 2026-06-11 23:25｜完成 M2 可见模式开关
+- 目标：完成看板 `可见模式开关（headless:false 显示浏览器窗口）`。
+- 动作：按 TDD 在 m2_stage2_load_page 中增加高层可见模式传递测试；新增 load_page_with_visibility_and_driver 和 load_page_visible；默认 load_page 保持 visible=false。
+- 结果：visible=true 已能从高层加载入口传递到 BrowserLaunchOptions，ChromiumoxidePageLoader 继续通过 with_head() 启动有界面浏览器。
+- 验证：m2_stage2_load_page 先因缺少 load_page_with_visibility_and_driver 红灯，补实现后 4 个测试通过。
+- 下一步：运行全量验证并提交可见模式开关，然后继续 CDP 订阅浏览器 console / page error 写入日志。

@@ -1,9 +1,12 @@
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use bizfinder_core::domain::StageError;
+use bizfinder_core::environment::SystemProbe;
+use bizfinder_core::paths::AppPaths;
 use bizfinder_core::pipeline::browser::{load_page_with_driver, BrowserLaunchOptions, PageLoader};
+use bizfinder_core::pipeline::load_page_with_visibility_and_driver;
 
 #[tokio::test]
 async fn load_page_creates_profile_dir_and_delegates_navigation() {
@@ -75,6 +78,35 @@ async fn load_page_rejects_non_http_urls_before_driver_call() {
     assert!(driver.calls.lock().expect("calls").is_empty());
 }
 
+#[tokio::test]
+async fn load_page_visibility_switch_reaches_browser_launch_options() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let chrome = temp_dir.path().join("chrome.exe");
+    std::fs::write(&chrome, "").expect("chrome fixture");
+    let paths = AppPaths::from_local_data_base(temp_dir.path().to_path_buf());
+    let probe = FakeProbe {
+        free_space_bytes: Some(1024 * 1024 * 1024),
+        chrome_candidates: vec![chrome.clone()],
+    };
+    let driver = RecordingPageLoader::succeed();
+
+    load_page_with_visibility_and_driver(
+        &driver,
+        &paths,
+        &probe,
+        "https://www.google.com/maps/search/Barcelona",
+        true,
+    )
+    .await
+    .expect("load visible page");
+
+    let calls = driver.calls.lock().expect("calls");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].1.chrome_executable, chrome);
+    assert_eq!(calls[0].1.profile_dir, paths.browser_profile_dir);
+    assert!(calls[0].1.visible);
+}
+
 #[derive(Clone)]
 struct RecordingPageLoader {
     calls: Arc<Mutex<Vec<(String, BrowserLaunchOptions)>>>,
@@ -117,5 +149,20 @@ impl PageLoader for RecordingPageLoader {
 
             Ok(())
         }
+    }
+}
+
+struct FakeProbe {
+    free_space_bytes: Option<u64>,
+    chrome_candidates: Vec<PathBuf>,
+}
+
+impl SystemProbe for FakeProbe {
+    fn free_space_bytes(&self, _path: &Path) -> Option<u64> {
+        self.free_space_bytes
+    }
+
+    fn chrome_candidates(&self) -> Vec<PathBuf> {
+        self.chrome_candidates.clone()
     }
 }

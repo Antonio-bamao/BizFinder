@@ -76,6 +76,15 @@
 - 明确不做：不实现批量任务编排、不扣云端额度、不导出 CSV/Excel、不做真实 Google 手动采集。
 - 规模（S·M·L）：S
 
+### 任务卡：可见模式开关（headless:false 显示浏览器窗口）
+
+- 目标：让用户选择可见模式时，浏览器以有界面窗口启动，便于观察 Google Maps 加载、验证码、DOM 变化和调试过程。
+- 输入：`visible_browser` 或等价布尔开关、加载 URL、启动环境检查结果。
+- 输出：`BrowserLaunchOptions.visible = true` 时 chromiumoxide 使用有头模式启动；默认加载仍保持隐藏模式。
+- DoD（可自检的完成定义）：新增测试先红后绿；高层加载入口能把 visible 开关传到 `BrowserLaunchOptions`；默认 `load_page` 仍为 `visible=false`；`cargo test` 全量通过。
+- 明确不做：不订阅 CDP console/page error、不做真实 Google 手动采集、不实现前端 UI 开关接线。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。

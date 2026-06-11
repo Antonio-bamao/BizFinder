@@ -4,9 +4,11 @@ pub mod results;
 pub mod selectors;
 
 use crate::domain::{Business, PlaceRef, StageError};
-use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
+use crate::environment::{
+    run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe, SystemProbe,
+};
 use crate::paths::AppPaths;
-use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader};
+use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader, PageLoader};
 use detail::{
     extract_detail_with_driver, open_detail_with_driver, NoopBusinessDetailDriver,
     NoopDetailPanelDriver, OpenDetailOptions,
@@ -55,7 +57,36 @@ fn percent_encode_path_segment(value: &str) -> String {
 
 pub async fn load_page(url: &str) -> Result<(), StageError> {
     let paths = AppPaths::default_local();
-    let startup = run_startup_checks_with_probe(&paths, &StdSystemProbe);
+    load_page_with_visibility_and_driver(
+        &ChromiumoxidePageLoader,
+        &paths,
+        &StdSystemProbe,
+        url,
+        false,
+    )
+    .await
+}
+
+pub async fn load_page_visible(url: &str) -> Result<(), StageError> {
+    let paths = AppPaths::default_local();
+    load_page_with_visibility_and_driver(
+        &ChromiumoxidePageLoader,
+        &paths,
+        &StdSystemProbe,
+        url,
+        true,
+    )
+    .await
+}
+
+pub async fn load_page_with_visibility_and_driver(
+    driver: &impl PageLoader,
+    paths: &AppPaths,
+    probe: &impl SystemProbe,
+    url: &str,
+    visible: bool,
+) -> Result<(), StageError> {
+    let startup = run_startup_checks_with_probe(paths, probe);
     let chrome_executable = startup
         .chrome_path
         .clone()
@@ -75,12 +106,12 @@ pub async fn load_page(url: &str) -> Result<(), StageError> {
 
     let options = BrowserLaunchOptions {
         chrome_executable,
-        profile_dir: paths.browser_profile_dir,
-        visible: false,
+        profile_dir: paths.browser_profile_dir.clone(),
+        visible,
         navigation_timeout_secs: 15,
     };
 
-    load_page_with_driver(&ChromiumoxidePageLoader, &options, url).await
+    load_page_with_driver(driver, &options, url).await
 }
 
 pub async fn scroll_results(target: usize) -> Result<Vec<PlaceRef>, StageError> {

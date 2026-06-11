@@ -38,6 +38,7 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 - M2 阶段 4：通过 `DetailPanelDriver` 点击指定列表结果，等待详情面板和商家名称 selector 进入可解析状态。
 - M2 阶段 5：通过 `BusinessDetailDriver` 读取详情面板字段，组装并校验 `Business`。
 - M2 阶段 6：通过 SQLite upsert 保存单条 `Business`，同名同地址更新现有记录，存储失败映射为 `StageError::Storage`。
+- M2 可见模式：`load_page_visible` / `visible=true` 会传到 `BrowserLaunchOptions`，chromiumoxide 以有界面窗口启动。
 
 ## 验证
 
@@ -51,7 +52,7 @@ python C:\Users\m1591\.codex\skills\project-context-os\scripts\validate_context.
 ## 下一步
 
 1. 运行 Tauri 开发环境。
-2. 补 M2：可见模式和浏览器 console/page error 捕获，然后做 1-3 条真实 Google 页面小烟测。
+2. 补 M2：浏览器 console/page error 捕获，然后做 1-3 条真实 Google 页面小烟测。
 3. 将真实浏览器 profile、截图和 DOM dump 接入短路径目录。
 
 ## 设计边界
