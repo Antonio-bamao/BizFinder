@@ -115,6 +115,7 @@ pub async fn load_page_with_visibility_and_driver(
         visible,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     load_page_with_driver(driver, &options, url).await

@@ -148,3 +148,10 @@
 - 结果：验证码 URL/页面文本可测；running job 可因验证码暂停并写入 `captcha_detected: user verification required`；用户手动验证后可 `paused→running`；进程重启后可从 SQLite 读取 `place_index:{n}` 并跳过已完成 PlaceRef。
 - 验证：cargo test --test m3_captcha_resume 先红后绿，5 个测试通过；新增 load_page sorry 页定向测试先红后绿。
 - 下一步：运行全量验证并提交本小结；之后按看板继续 M3 反自动化指纹（UA / 关闭 AutomationControlled）+ 可选代理，或接前端暂停弹窗/继续按钮。
+
+## 2026-06-12 03:42｜完成 M3 反自动化指纹启动参数
+- 目标：完成 P1 反自动化指纹（UA / 关闭 AutomationControlled）+ 可选代理。
+- 动作：按 TDD 新增 m3_browser_stealth；为 BrowserLaunchOptions 增加 BrowserStealthOptions；实现 browser_launch_args 并在 ChromiumoxidePageLoader 两处 launch 前注入参数；空 UA/代理配置映射为 StageError::Navigation。
+- 结果：默认 stealth=None 不改变现有行为；启用后可传 user-agent、`--disable-blink-features=AutomationControlled` 和 `--proxy-server`；本功能只降低机械指纹，不承诺绕过验证码。
+- 验证：cargo test --test m3_browser_stealth 先红后绿，3 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
+- 下一步：运行验证并提交本小结；然后继续抽象 BrowserDriver 接口 + 评估 chaser-oxide stealth 替换。

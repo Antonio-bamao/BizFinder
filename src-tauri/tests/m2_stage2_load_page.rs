@@ -24,6 +24,7 @@ async fn load_page_creates_profile_dir_and_delegates_navigation() {
         visible: true,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     load_page_with_driver(
@@ -52,6 +53,7 @@ async fn load_page_maps_driver_failure_to_navigation_error() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let err = load_page_with_retry_and_driver(
@@ -85,6 +87,7 @@ async fn load_page_retries_navigation_failures_with_exponential_backoff() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     load_page_with_retry_and_driver(
@@ -124,6 +127,7 @@ async fn load_page_returns_navigation_error_after_retry_budget_is_exhausted() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let error = load_page_with_retry_and_driver(
@@ -156,6 +160,7 @@ async fn load_page_requires_manual_intervention_when_consent_redirect_has_no_aut
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let error = load_page_with_retry_and_driver(
@@ -187,6 +192,7 @@ async fn load_page_automatically_resolves_google_consent_and_rechecks_maps() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     load_page_with_retry_and_driver(
@@ -224,6 +230,7 @@ async fn load_page_requires_manual_intervention_when_consent_resolution_fails() 
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let error = load_page_with_retry_and_driver(
@@ -252,6 +259,7 @@ async fn load_page_requires_manual_intervention_when_regional_redirect_has_no_au
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let error = load_page_with_retry_and_driver(
@@ -280,6 +288,7 @@ async fn load_page_reports_google_sorry_page_as_captcha_detected() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let error = load_page_with_retry_and_driver(
@@ -311,6 +320,7 @@ async fn load_page_accepts_google_regional_redirect_after_following_it() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     load_page_with_retry_and_driver(
@@ -343,6 +353,7 @@ async fn load_page_rejects_non_http_urls_before_driver_call() {
         visible: false,
         navigation_timeout_secs: 15,
         diagnostics: None,
+        stealth: None,
     };
 
     let err = load_page_with_driver(&driver, &options, "file:///C:/Windows/win.ini")

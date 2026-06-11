@@ -159,6 +159,7 @@
 - 输入：浏览器启动配置、可选 UA、可选代理地址、反自动化启动参数。
 - 输出：Browser launch options 可配置 UA、关闭 `AutomationControlled` 等常见指纹；代理配置缺失时默认直连；配置错误返回明确 `StageError::Navigation`。
 - DoD（可自检的完成定义）：启动参数传递可测；默认行为不变；代理/UA 配置错误有明确错误；`cargo test` 通过。
+- 实现备注：已新增 `BrowserStealthOptions` 和 `browser_launch_args`；默认 `stealth=None` 不改变行为；启用后可传 `--user-agent=...`、`--disable-blink-features=AutomationControlled`、`--proxy-server=...`；空 UA/代理配置返回 `StageError::Navigation`。
 - 明确不做：不保证绕过所有反爬，不做代理池调度，不自动绕验证码。
 - 规模（S·M·L）：S
 

@@ -26,6 +26,14 @@ pub struct BrowserLaunchOptions {
     pub visible: bool,
     pub navigation_timeout_secs: u64,
     pub diagnostics: Option<BrowserDiagnosticsConfig>,
+    pub stealth: Option<BrowserStealthOptions>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BrowserStealthOptions {
+    pub user_agent: Option<String>,
+    pub disable_automation_controlled: bool,
+    pub proxy_server: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,6 +168,29 @@ pub trait PageLoader {
     ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send;
 }
 
+pub fn browser_launch_args(options: &BrowserLaunchOptions) -> Result<Vec<String>, StageError> {
+    let Some(stealth) = &options.stealth else {
+        return Ok(Vec::new());
+    };
+
+    let mut args = Vec::new();
+
+    if let Some(user_agent) = optional_non_empty("user_agent", stealth.user_agent.as_deref())? {
+        args.push(format!("--user-agent={user_agent}"));
+    }
+
+    if stealth.disable_automation_controlled {
+        args.push("--disable-blink-features=AutomationControlled".to_string());
+    }
+
+    if let Some(proxy_server) = optional_non_empty("proxy_server", stealth.proxy_server.as_deref())?
+    {
+        args.push(format!("--proxy-server={proxy_server}"));
+    }
+
+    Ok(args)
+}
+
 pub async fn load_page_with_driver(
     driver: &impl PageLoader,
     options: &BrowserLaunchOptions,
@@ -183,6 +214,7 @@ pub async fn load_page_with_retry_and_driver(
     delayer: &impl NavigationRetryDelayer,
 ) -> Result<(), StageError> {
     validate_navigation_url(url)?;
+    let _ = browser_launch_args(options)?;
     fs::create_dir_all(&options.profile_dir).map_err(|error| {
         StageError::Navigation(format!(
             "failed to create browser profile directory {}: {error}",
@@ -235,6 +267,23 @@ async fn resolve_navigation_outcome(
     ))
 }
 
+fn optional_non_empty<'a>(
+    name: &str,
+    value: Option<&'a str>,
+) -> Result<Option<&'a str>, StageError> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(StageError::Navigation(format!(
+            "browser stealth option {name} cannot be empty"
+        )));
+    }
+
+    Ok(Some(trimmed))
+}
+
 fn validate_navigation_url(url: &str) -> Result<(), StageError> {
     if url.starts_with("https://") || url.starts_with("http://") {
         return Ok(());
@@ -248,20 +297,29 @@ fn validate_navigation_url(url: &str) -> Result<(), StageError> {
 pub struct ChromiumoxidePageLoader;
 
 impl ChromiumoxidePageLoader {
+    fn browser_config(
+        options: &BrowserLaunchOptions,
+    ) -> Result<chromiumoxide::browser::BrowserConfigBuilder, StageError> {
+        let mut config = BrowserConfig::builder()
+            .chrome_executable(&options.chrome_executable)
+            .user_data_dir(&options.profile_dir)
+            .request_timeout(Duration::from_secs(options.navigation_timeout_secs))
+            .args(browser_launch_args(options)?);
+
+        if options.visible {
+            config = config.with_head();
+        }
+
+        Ok(config)
+    }
+
     async fn resolve_google_consent(
         &self,
         options: &BrowserLaunchOptions,
         requested_url: &str,
         consent_url: &str,
     ) -> Result<NavigationOutcome, StageError> {
-        let mut config = BrowserConfig::builder()
-            .chrome_executable(&options.chrome_executable)
-            .user_data_dir(&options.profile_dir)
-            .request_timeout(Duration::from_secs(options.navigation_timeout_secs));
-
-        if options.visible {
-            config = config.with_head();
-        }
+        let config = Self::browser_config(options)?;
 
         let (mut browser, mut handler) = Browser::launch(
             config
@@ -338,14 +396,7 @@ impl PageLoader for ChromiumoxidePageLoader {
         url: &str,
     ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send {
         async move {
-            let mut config = BrowserConfig::builder()
-                .chrome_executable(&options.chrome_executable)
-                .user_data_dir(&options.profile_dir)
-                .request_timeout(Duration::from_secs(options.navigation_timeout_secs));
-
-            if options.visible {
-                config = config.with_head();
-            }
+            let config = Self::browser_config(options)?;
 
             let (mut browser, mut handler) = Browser::launch(
                 config
