@@ -28,7 +28,7 @@ async fn upsert_business_inserts_single_business_for_job() {
 }
 
 #[tokio::test]
-async fn upsert_business_updates_existing_name_address_pair() {
+async fn upsert_business_ignores_existing_name_address_pair_as_duplicate() {
     let pool = test_pool().await;
     let job_id = insert_job(&pool).await;
     let mut business = business("Azul Football Shirts", Some("Carrer de Mallorca 1"));
@@ -44,7 +44,7 @@ async fn upsert_business_updates_existing_name_address_pair() {
         .expect("second upsert");
 
     assert!(matches!(first, UpsertOutcome::Inserted));
-    assert!(matches!(second, UpsertOutcome::Updated));
+    assert!(matches!(second, UpsertOutcome::Duplicate));
 
     let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM businesses")
         .fetch_one(&pool)
@@ -58,8 +58,8 @@ async fn upsert_business_updates_existing_name_address_pair() {
             .expect("business row");
 
     assert_eq!(count.0, 1);
-    assert_eq!(row.0.as_deref(), Some("+34 900 999 000"));
-    assert_eq!(row.1.as_deref(), Some("https://updated.example"));
+    assert_eq!(row.0.as_deref(), Some("+34 900 123 456"));
+    assert_eq!(row.1.as_deref(), Some("https://azul.example"));
 }
 
 #[tokio::test]

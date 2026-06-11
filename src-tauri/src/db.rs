@@ -140,9 +140,8 @@ pub async fn upsert_business_with_pool(
     let existing_id =
         find_existing_business_id(pool, &business.name, business.address.as_deref()).await?;
 
-    if let Some(id) = existing_id {
-        update_business(pool, id, job_id, business).await?;
-        return Ok(UpsertOutcome::Updated);
+    if existing_id.is_some() {
+        return Ok(UpsertOutcome::Duplicate);
     }
 
     insert_business(pool, job_id, business).await?;
@@ -196,43 +195,6 @@ INSERT INTO businesses (
     .bind(&business.website)
     .bind(&business.social)
     .bind(&business.source_url)
-    .execute(pool)
-    .await
-    .map_err(|error| StageError::Storage(error.to_string()))?;
-
-    Ok(())
-}
-
-async fn update_business(
-    pool: &SqlitePool,
-    id: i64,
-    job_id: i64,
-    business: &Business,
-) -> Result<(), StageError> {
-    sqlx::query(
-        r#"
-UPDATE businesses
-SET job_id = ?,
-    phone = ?,
-    phone_raw = ?,
-    lat = ?,
-    lng = ?,
-    website = ?,
-    social = ?,
-    source_url = ?,
-    scraped_at = datetime('now')
-WHERE id = ?
-"#,
-    )
-    .bind(job_id)
-    .bind(&business.phone)
-    .bind(&business.phone_raw)
-    .bind(business.lat)
-    .bind(business.lng)
-    .bind(&business.website)
-    .bind(&business.social)
-    .bind(&business.source_url)
-    .bind(id)
     .execute(pool)
     .await
     .map_err(|error| StageError::Storage(error.to_string()))?;

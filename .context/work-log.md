@@ -134,3 +134,10 @@
 - 结果：批量打开详情时会记录 opened/skipped，单条 timeout 不再打断后续 PlaceRef；验证码仍会暂停整个任务，不被误归为 skipped。
 - 验证：cargo test --test m2_stage4_open_detail 先红后绿，6 个测试通过。
 - 下一步：运行全量验证并提交阶段4小结；之后确认阶段6 去重口径（Duplicate/Ignore vs Updated）或继续 M3 验证码检测/暂停/resume。
+
+## 2026-06-12 03:07｜确认并调整 M2 阶段6 Duplicate/Ignore 去重口径
+- 目标：确认阶段6 去重口径，必要时从 Updated 改成 Duplicate/Ignore。
+- 动作：检查当前 db.rs 与 m2_stage6_save_business，确认原实现为同名同地址第二次保存时更新现有记录；按 TDD 将阶段6测试改为期望 UpsertOutcome::Duplicate 且保留首条 phone/website；修改 upsert_business_with_pool，已存在时直接返回 Duplicate，不再覆盖。
+- 结果：阶段6 与新版计划对齐为 Duplicate/Ignore：`UNIQUE(name,address)` 语义下重复商家不新增、不覆盖，后续任务历史可统计新增 vs 已存在。
+- 验证：cargo test --test m2_stage6_save_business 先红后绿，3 个测试通过。
+- 下一步：运行全量验证并提交阶段6去重口径小结；之后继续 M3 验证码检测 → 暂停弹窗 → 用户过验证 → resume。
