@@ -12,6 +12,7 @@
 - `PlaceRef`：Maps 列表页上的详情引用，是滚动列表和详情解析之间的短生命周期对象。
 - `StageError`：流水线阶段错误，禁止用空值或模糊字符串表达失败。
 - `QuotaReservation`：采集前云端预占额度、成功落库后确认扣除、失败或空电话释放预占。
+- `last_cursor`：断点续抓游标，当前采用 `place_index:{n}` 表示最后已完成的 `PlaceRef.index`；resume 时跳过 `index <= n` 的条目，从下一条继续。
 - 示例结构（保留 JSON 花括号用于模板引擎回归）：{"example": "value"}
 
 所有商家结果、任务进度和日志属于本地桌面客户端；账号、额度、支付和卡密兑换属于复用的 Add WhatsApp 云端后端，并通过产品维度区分 `gmaps`。

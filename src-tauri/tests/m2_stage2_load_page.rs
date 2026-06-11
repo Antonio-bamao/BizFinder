@@ -269,6 +269,33 @@ async fn load_page_requires_manual_intervention_when_regional_redirect_has_no_au
 }
 
 #[tokio::test]
+async fn load_page_reports_google_sorry_page_as_captcha_detected() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let driver = RecordingPageLoader::scripted(vec![Ok(NavigationOutcome::loaded(
+        "https://www.google.com/sorry/index?continue=https%3A%2F%2Fwww.google.com%2Fmaps",
+    ))]);
+    let options = BrowserLaunchOptions {
+        chrome_executable: PathBuf::from(r"C:\Chrome\chrome.exe"),
+        profile_dir: temp_dir.path().join("profile"),
+        visible: false,
+        navigation_timeout_secs: 15,
+        diagnostics: None,
+    };
+
+    let error = load_page_with_retry_and_driver(
+        &driver,
+        &options,
+        "https://www.google.com/maps/search/Barcelona",
+        NavigationRetryOptions::no_retry(),
+        &RecordingRetryDelayer::default(),
+    )
+    .await
+    .expect_err("google sorry page should be captcha");
+
+    assert_eq!(error.kind(), "captcha_detected");
+}
+
+#[tokio::test]
 async fn load_page_accepts_google_regional_redirect_after_following_it() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let driver = RecordingPageLoader::scripted(vec![Ok(NavigationOutcome::loaded(

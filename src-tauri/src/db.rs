@@ -1,5 +1,6 @@
 use crate::domain::{Business, JobStatus, SearchInput, StageError, UpsertOutcome};
 use crate::paths::AppPaths;
+use crate::pipeline::resume::place_cursor;
 use chrono::Utc;
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -41,6 +42,19 @@ pub async fn job_status_with_pool(pool: &SqlitePool, job_id: i64) -> Result<JobS
         .map_err(|error| StageError::Storage(error.to_string()))?;
 
     JobStatus::try_from(status.0.as_str())
+}
+
+pub async fn job_last_cursor_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+) -> Result<Option<String>, StageError> {
+    let cursor: (Option<String>,) = sqlx::query_as("SELECT last_cursor FROM jobs WHERE id = ?")
+        .bind(job_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(cursor.0)
 }
 
 pub async fn transition_job_status_with_pool(
@@ -104,6 +118,25 @@ pub async fn pause_job_for_manual_intervention_with_pool(
 ) -> Result<JobStatus, StageError> {
     transition_job_status_with_pool(pool, job_id, JobStatus::Paused, last_cursor, Some(reason))
         .await
+}
+
+pub async fn pause_job_for_captcha_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    last_completed_place_index: Option<usize>,
+) -> Result<JobStatus, StageError> {
+    transition_job_status_with_pool(
+        pool,
+        job_id,
+        JobStatus::Paused,
+        last_completed_place_index.map(place_cursor),
+        Some("captcha_detected: user verification required".to_string()),
+    )
+    .await
+}
+
+pub async fn resume_job_with_pool(pool: &SqlitePool, job_id: i64) -> Result<JobStatus, StageError> {
+    transition_job_status_with_pool(pool, job_id, JobStatus::Running, None, None).await
 }
 
 pub async fn upsert_business(

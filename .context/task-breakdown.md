@@ -139,6 +139,7 @@
 - 输入：当前页面 URL、验证码特征 DOM/文本、`job_id`、当前 `last_cursor`、前端暂停/继续操作。
 - 输出：命中验证码时返回 `StageError::CaptchaDetected` 或 `ManualInterventionRequired`，任务状态迁移到 `paused` 并保留 `last_cursor`；用户点击继续后从 `paused→running`，不重复已完成条目。
 - DoD（可自检的完成定义）：验证码 URL/DOM 特征可测；running job 可因验证码暂停；暂停原因进入 `error_summary`；resume 后保留游标继续；前端可显示具体原因而非笼统失败；`cargo test` 通过。
+- 实现备注：已新增 `detect_captcha_challenge`、导航层 `google.com/sorry` → `StageError::CaptchaDetected`、`pause_job_for_captcha_with_pool` 与 `resume_job_with_pool`；`last_cursor` 使用 `place_index:{n}` 表示最后已完成 PlaceRef index。
 - 明确不做：不自动绕过验证码，不要求用户登录 Google 账号，不接代理池，不做多任务并发。
 - 规模（S·M·L）：M
 
@@ -148,6 +149,7 @@
 - 输入：`job_id`、持久化 `last_cursor`、已落库 businesses、目标数量、状态机。
 - 输出：resume 时跳过已处理索引，从下一个待处理 `PlaceRef` 继续；重复商家由 `UNIQUE(name,address)` 和 upsert 兜底。
 - DoD（可自检的完成定义）：新增测试覆盖 paused resume、进程中断模拟、已存在商家不重复入库；`last_cursor` 更新时机明确；`cargo test` 通过。
+- 实现备注：已新增 `places_after_last_cursor` 与 `job_last_cursor_with_pool`；进程重启后可从 SQLite 读取 `last_cursor` 并过滤剩余 PlaceRef，重复商家由阶段6 Duplicate/Ignore 兜底。
 - 明确不做：不实现多任务队列，不实现云端同步进度。
 - 规模（S·M·L）：M
 

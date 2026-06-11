@@ -141,3 +141,10 @@
 - 结果：阶段6 与新版计划对齐为 Duplicate/Ignore：`UNIQUE(name,address)` 语义下重复商家不新增、不覆盖，后续任务历史可统计新增 vs 已存在。
 - 验证：cargo test --test m2_stage6_save_business 先红后绿，3 个测试通过。
 - 下一步：运行全量验证并提交阶段6去重口径小结；之后继续 M3 验证码检测 → 暂停弹窗 → 用户过验证 → resume。
+
+## 2026-06-12 03:24｜完成 M3 验证码暂停恢复与断点续抓
+- 目标：继续 M3：验证码暂停恢复、断点续抓。
+- 动作：按 TDD 新增 m3_captcha_resume；实现 `detect_captcha_challenge`、`place_cursor`、`places_after_last_cursor`；导航分类将 Google sorry 页归因为 `StageError::CaptchaDetected`；新增 `pause_job_for_captcha_with_pool`、`resume_job_with_pool`、`job_last_cursor_with_pool`。
+- 结果：验证码 URL/页面文本可测；running job 可因验证码暂停并写入 `captcha_detected: user verification required`；用户手动验证后可 `paused→running`；进程重启后可从 SQLite 读取 `place_index:{n}` 并跳过已完成 PlaceRef。
+- 验证：cargo test --test m3_captcha_resume 先红后绿，5 个测试通过；新增 load_page sorry 页定向测试先红后绿。
+- 下一步：运行全量验证并提交本小结；之后按看板继续 M3 反自动化指纹（UA / 关闭 AutomationControlled）+ 可选代理，或接前端暂停弹窗/继续按钮。

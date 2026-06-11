@@ -17,6 +17,7 @@ use crate::logging::{
     append_browser_diagnostic_event, BrowserDiagnosticEvent, BrowserDiagnosticLevel,
     BrowserDiagnosticSource,
 };
+use crate::pipeline::resume::detect_captcha_challenge;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserLaunchOptions {
@@ -441,6 +442,10 @@ fn classify_navigation_outcome(
 ) -> Result<NavigationClassification, StageError> {
     let final_url = outcome.final_url.as_str();
     let final_lower = final_url.to_ascii_lowercase();
+    if detect_captcha_challenge(final_url, "") {
+        return Err(StageError::CaptchaDetected);
+    }
+
     if final_lower.contains("consent.google.") {
         if outcome.has_handled(NavigationInterruptionKind::GoogleConsent) {
             return Err(StageError::ManualInterventionRequired(format!(
