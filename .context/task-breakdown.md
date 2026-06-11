@@ -67,6 +67,15 @@
 - 明确不做：不做电话号码规范化、不推断社交链接、不解析坐标、不落库、不做真实 Google 手动采集。
 - 规模（S·M·L）：S
 
+### 任务卡：阶段6 输出/保存单条 Business
+
+- 目标：把阶段5产出的单条 `Business` 按 job 写入本地 SQLite，并用稳定结果类型表达插入或更新。
+- 输入：`job_id`、合法 `Business`、SQLite 连接池或默认本地数据库路径。
+- 输出：`UpsertOutcome::Inserted` 或 `UpsertOutcome::Updated`；数据库连接、外键、SQL 执行失败返回 `StageError::Storage`。
+- DoD（可自检的完成定义）：新增阶段6测试先红后绿；首次写入保存所有核心字段；同名同地址再次写入更新现有记录且不重复插入；存储错误映射为 `StageError::Storage`；`cargo test` 全量通过。
+- 明确不做：不实现批量任务编排、不扣云端额度、不导出 CSV/Excel、不做真实 Google 手动采集。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。

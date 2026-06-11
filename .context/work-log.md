@@ -64,3 +64,10 @@
 - 结果：阶段5 已具备可测 Business 组装边界和真实 DOM 适配器，后续阶段6 可处理单条 Business 的输出/保存。
 - 验证：m2_stage5_extract_detail 先因缺少提取 API 红灯，补实现后 4 个测试通过。
 - 下一步：运行全量验证并提交阶段5，然后继续 M2 阶段6：输出/保存单条 Business。
+
+## 2026-06-11 23:12｜完成 M2 阶段6 输出/保存单条 Business
+- 目标：完成 M2 阶段6：输出/保存单条 Business。
+- 动作：按 TDD 添加 m2_stage6_save_business 测试；实现 upsert_business_with_pool 和默认本地 upsert_business；首次插入保存 Business 核心字段，同名同地址再次写入更新现有记录；SQLite 错误映射为 StageError::Storage。
+- 结果：M2 六阶段抓取流水线的函数边界已具备，单条 Business 可进入 SQLite；仍未做真实 Google 页面小烟测和 CDP console/page error 日志订阅。
+- 验证：m2_stage6_save_business 先因缺少 upsert_business_with_pool 红灯，补实现后 3 个测试通过。
+- 下一步：运行全量验证并提交阶段6，然后补 CDP console/page error 订阅日志，之后做 1-3 条真实 Google 页面小烟测。
