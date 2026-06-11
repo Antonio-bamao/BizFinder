@@ -85,3 +85,10 @@
 - 结果：M2 CDP 诊断日志卡已完成；日志写入失败只记录 tracing warn，不阻断主导航；默认 load_page 路径 diagnostics=None，保持原有隐藏/可见模式行为。
 - 验证：m2_cdp_diagnostics 2 个测试通过；m2_stage2_load_page 4 个测试通过。
 - 下一步：按看板继续做 1-3 条真实 Google 页面小烟测。
+
+## 2026-06-11 23:58｜完成 1-3 条真实 Google 页面小烟测并启动 M3 任务状态机
+- 目标：完成 1-3 条真实 Google 页面小烟测并启动 M3 任务状态机
+- 动作：新增 ignored 真实 Google smoke 测试，运行 1 条 headless、1 条 visible 和 3 条 headless 样本；修复 chromiumoxide handler 单条 CDP 解析错误导致通道退出的问题；收紧结果列表和详情等待；按 TDD 添加 m3_job_state_machine 测试并实现 JobStatus 与 job 状态迁移持久化。
+- 结果：真实 Google smoke 已能提取真实商家；M3 任务状态机 pending/running/paused/done/failed 已具备最小契约。
+- 验证：m2_google_smoke COUNT=3 headless 通过；m2_google_smoke visible COUNT=1 通过；m3_job_state_machine 4 个测试通过。
+- 下一步：按看板继续 M3 限速 + 随机延迟（点击/翻页 2-6 秒随机）。

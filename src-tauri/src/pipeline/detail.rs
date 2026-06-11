@@ -137,8 +137,9 @@ impl DetailPanelDriver for ChromiumoxideDetailPanelDriver {
     return "missing_result";
   }}
 
+  const link = item.querySelector("a[href*='/maps/place/'], a[href*='google.com/maps/place'], a[href]");
   item.scrollIntoView({{ block: "center", inline: "nearest", behavior: "instant" }});
-  item.click();
+  (link || item).click();
   return "clicked";
 }})()
 "#
@@ -176,10 +177,36 @@ impl DetailPanelDriver for ChromiumoxideDetailPanelDriver {
             let deadline = Instant::now() + timeout;
             let panel_selector = js_string(GOOGLE_MAPS_SELECTORS.detail_panel.css)?;
             let business_name_selector = js_string(GOOGLE_MAPS_SELECTORS.business_name.css)?;
+            let phone_selector = js_string(GOOGLE_MAPS_SELECTORS.phone_button.css)?;
+            let address_selector = js_string(GOOGLE_MAPS_SELECTORS.address_button.css)?;
+            let website_selector = js_string(GOOGLE_MAPS_SELECTORS.website_button.css)?;
 
             loop {
                 let expression = format!(
-                    "Boolean(document.querySelector({panel_selector})?.querySelector({business_name_selector}))"
+                    r#"
+(() => {{
+  const panel = document.querySelector({panel_selector});
+  const name = (panel?.querySelector({business_name_selector})?.textContent || "").trim();
+  const normalizedName = name.toLocaleLowerCase();
+  const genericHeadings = new Set([
+    "results",
+    "resultados",
+    "résultats",
+    "ergebnisse",
+    "risultati",
+    "結果",
+    "搜索结果"
+  ]);
+  const hasPlaceUrl = window.location.href.includes("/maps/place/");
+  const hasDetailAction = Boolean(
+    panel?.querySelector({phone_selector}) ||
+    panel?.querySelector({address_selector}) ||
+    panel?.querySelector({website_selector})
+  );
+
+  return Boolean(name && !genericHeadings.has(normalizedName) && (hasPlaceUrl || hasDetailAction));
+}})()
+"#
                 );
                 let is_ready: bool = page
                     .evaluate_expression(expression)

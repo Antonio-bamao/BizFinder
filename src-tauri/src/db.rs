@@ -1,9 +1,100 @@
-use crate::domain::{Business, StageError, UpsertOutcome};
+use crate::domain::{Business, JobStatus, SearchInput, StageError, UpsertOutcome};
 use crate::paths::AppPaths;
+use chrono::Utc;
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
     SqlitePool,
 };
+
+pub async fn create_job_with_pool(
+    pool: &SqlitePool,
+    input: &SearchInput,
+) -> Result<i64, StageError> {
+    input.validate()?;
+    let now = Utc::now().to_rfc3339();
+
+    let result = sqlx::query(
+        r#"
+INSERT INTO jobs (
+  region, keyword, status, target_count, scraped_count, created_at, updated_at
+) VALUES (?, ?, ?, ?, 0, ?, ?)
+"#,
+    )
+    .bind(input.region.trim())
+    .bind(input.keyword.trim())
+    .bind(JobStatus::Pending.as_str())
+    .bind(i64::from(input.target_count))
+    .bind(&now)
+    .bind(&now)
+    .execute(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(result.last_insert_rowid())
+}
+
+pub async fn job_status_with_pool(pool: &SqlitePool, job_id: i64) -> Result<JobStatus, StageError> {
+    let status: (String,) = sqlx::query_as("SELECT status FROM jobs WHERE id = ?")
+        .bind(job_id)
+        .fetch_one(pool)
+        .await
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    JobStatus::try_from(status.0.as_str())
+}
+
+pub async fn transition_job_status_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    next_status: JobStatus,
+    last_cursor: Option<String>,
+    error_summary: Option<String>,
+) -> Result<JobStatus, StageError> {
+    let current: (String, Option<String>) =
+        sqlx::query_as("SELECT status, last_cursor FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(pool)
+            .await
+            .map_err(|error| StageError::Storage(error.to_string()))?;
+    let current_status = JobStatus::try_from(current.0.as_str())?;
+
+    if !current_status.can_transition_to(next_status) {
+        return Err(StageError::Validation(format!(
+            "invalid job status transition: {} -> {}",
+            current_status.as_str(),
+            next_status.as_str()
+        )));
+    }
+
+    let next_cursor = last_cursor.or(current.1);
+    let next_error = if next_status == JobStatus::Failed {
+        error_summary
+    } else {
+        None
+    };
+    let now = Utc::now().to_rfc3339();
+
+    sqlx::query(
+        r#"
+UPDATE jobs
+SET status = ?,
+    last_cursor = ?,
+    error_summary = ?,
+    updated_at = ?
+WHERE id = ?
+"#,
+    )
+    .bind(next_status.as_str())
+    .bind(next_cursor)
+    .bind(next_error)
+    .bind(now)
+    .bind(job_id)
+    .execute(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(next_status)
+}
 
 pub async fn upsert_business(
     job_id: i64,

@@ -103,8 +103,11 @@ impl PageLoader for ChromiumoxidePageLoader {
 
             let handler_task = tokio::spawn(async move {
                 while let Some(event) = handler.next().await {
-                    if event.is_err() {
-                        break;
+                    if let Err(error) = event {
+                        tracing::warn!(
+                            error = error.to_string().as_str(),
+                            "browser handler skipped CDP event"
+                        );
                     }
                 }
             });

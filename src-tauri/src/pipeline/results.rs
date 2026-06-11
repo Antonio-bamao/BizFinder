@@ -112,7 +112,11 @@ impl ResultListDriver for ChromiumoxideResultListDriver {
   }}
 
   const results = Array.from(feed.querySelectorAll({item_selector})).map((element) => {{
-    const link = element.querySelector("a[href*='/maps/place/'], a[href*='google.com/maps/place'], a[href]");
+    const link = element.querySelector("a[href*='/maps/place/'], a[href*='google.com/maps/place']");
+    if (!link) {{
+      return null;
+    }}
+
     const title = (
       element.getAttribute("aria-label") ||
       link?.getAttribute("aria-label") ||
@@ -125,7 +129,7 @@ impl ResultListDriver for ChromiumoxideResultListDriver {
       title,
       detailUrl: link?.href || ""
     }};
-  }});
+  }}).filter(Boolean);
 
   return {{
     missingFeed: false,

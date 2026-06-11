@@ -40,6 +40,8 @@ BizFinder 是一个本地优先的 Google Maps 商家采集桌面客户端。目
 - M2 阶段 6：通过 SQLite upsert 保存单条 `Business`，同名同地址更新现有记录，存储失败映射为 `StageError::Storage`。
 - M2 可见模式：`load_page_visible` / `visible=true` 会传到 `BrowserLaunchOptions`，chromiumoxide 以有界面窗口启动。
 - M2 CDP 诊断日志：可通过 `BrowserDiagnosticsConfig` 订阅浏览器 console 和 page error，并写入本地 JSONL。
+- M2 真实 Google smoke：`m2_google_smoke` ignored 测试可验证 1-3 条真实 Maps 页面，包含 headless 和 visible 模式。
+- M3 状态机：`JobStatus` 约束 `pending/running/paused/done/failed`，SQLite jobs 状态迁移受控并保留暂停/失败游标。
 
 ## 验证
 
@@ -53,7 +55,7 @@ python C:\Users\m1591\.codex\skills\project-context-os\scripts\validate_context.
 ## 下一步
 
 1. 运行 Tauri 开发环境。
-2. 补 M2：做 1-3 条真实 Google 页面小烟测。
+2. 补 M3：限速 + 随机延迟（点击/翻页 2-6 秒随机）。
 3. 将真实浏览器 profile、截图和 DOM dump 接入短路径目录。
 
 ## 设计边界

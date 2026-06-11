@@ -94,6 +94,26 @@
 - 明确不做：不做真实 Google 手动采集、不解析 network failure、不实现前端日志查看器、不接 UI 开关。
 - 规模（S·M·L）：S
 
+### 验收动作：1-3 条真实 Google 页面小烟测
+
+- 目标：用真实 Google Maps 页面验证 M2 的加载、滚动、点击详情、解析字段、可见模式和 CDP 日志在真实 DOM 上能跑通。
+- 输入：固定 smoke 查询样本，默认 1 条，可通过 `BIZFINDER_GOOGLE_SMOKE_COUNT=3` 跑满 3 条；可通过 `BIZFINDER_GOOGLE_SMOKE_VISIBLE=1` 验证有界面窗口。
+- 输出：每个样本至少提取 1 条真实商家名称和 source_url；通用搜索页标题如 `Results`、`結果`、`搜索结果` 不可算成功。
+- DoD（可自检的完成定义）：ignored smoke 测试可手动运行；headless 3 条样本通过；visible 1 条样本通过；真实 smoke 暴露的问题记录到 bug-log。
+- 明确不做：不承诺批量稳定性、不处理验证码和 consent、不替代后续 M3 限速/重试/暂停恢复。
+- 规模（S·M·L）：S
+
+## 里程碑 3：稳定性
+
+### 任务卡：任务状态机 pending→running→paused/done/failed
+
+- 目标：把本地 `jobs.status` 从自由文本变成受控状态机，避免任务状态越级漂移，并为暂停、失败、恢复保留必要游标。
+- 输入：`SearchInput`、`job_id`、目标状态、可选 `last_cursor` 和 `error_summary`。
+- 输出：创建 job 时默认 `pending`；允许 `pending→running`、`running→paused/done/failed`、`paused→running/failed`；拒绝 `pending→done` 和终态重启；`paused/failed` 保留 `last_cursor`。
+- DoD（可自检的完成定义）：新增状态机测试先红后绿；非法迁移返回 `StageError::Validation`；状态、游标、错误摘要持久化到 SQLite；`cargo test` 全量通过。
+- 明确不做：不实现限速随机延迟、不实现失败重试、不实现验证码暂停恢复、不接前端按钮。
+- 规模（S·M·L）：S
+
 ## 依赖关系
 
 - 必须先完成 `.context` 设计门，再继续任何代码或脚手架实现。
