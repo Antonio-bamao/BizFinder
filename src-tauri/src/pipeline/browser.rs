@@ -168,6 +168,10 @@ pub trait PageLoader {
     ) -> impl Future<Output = Result<NavigationOutcome, StageError>> + Send;
 }
 
+pub trait BrowserDriver: PageLoader {
+    fn driver_name(&self) -> &'static str;
+}
+
 pub fn browser_launch_args(options: &BrowserLaunchOptions) -> Result<Vec<String>, StageError> {
     let Some(stealth) = &options.stealth else {
         return Ok(Vec::new());
@@ -192,7 +196,7 @@ pub fn browser_launch_args(options: &BrowserLaunchOptions) -> Result<Vec<String>
 }
 
 pub async fn load_page_with_driver(
-    driver: &impl PageLoader,
+    driver: &impl BrowserDriver,
     options: &BrowserLaunchOptions,
     url: &str,
 ) -> Result<(), StageError> {
@@ -207,7 +211,7 @@ pub async fn load_page_with_driver(
 }
 
 pub async fn load_page_with_retry_and_driver(
-    driver: &impl PageLoader,
+    driver: &impl BrowserDriver,
     options: &BrowserLaunchOptions,
     url: &str,
     retry_options: NavigationRetryOptions,
@@ -246,7 +250,7 @@ pub async fn load_page_with_retry_and_driver(
 }
 
 async fn resolve_navigation_outcome(
-    driver: &impl PageLoader,
+    driver: &impl BrowserDriver,
     options: &BrowserLaunchOptions,
     requested_url: &str,
     mut outcome: NavigationOutcome,
@@ -468,6 +472,12 @@ impl PageLoader for ChromiumoxidePageLoader {
                 }
             }
         }
+    }
+}
+
+impl BrowserDriver for ChromiumoxidePageLoader {
+    fn driver_name(&self) -> &'static str {
+        "chromiumoxide"
     }
 }
 

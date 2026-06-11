@@ -169,6 +169,7 @@
 - 输入：现有 `PageLoader`、结果列表 driver、详情面板 driver、诊断订阅能力、浏览器启动配置。
 - 输出：稳定 `BrowserDriver` 或等价 trait 边界，chromiumoxide 作为默认实现；评估 chaser-oxide stealth 的替换成本、收益与风险。
 - DoD（可自检的完成定义）：核心流水线只依赖 trait；chromiumoxide 适配器行为保持；评估结论记录到 decisions；`cargo test` 通过。
+- 实现备注：已新增 `BrowserDriver` 公共 trait，`ChromiumoxidePageLoader` 为默认实现；阶段级 DOM 操作继续由 `ResultListDriver`、`DetailPanelDriver`、`BusinessDetailDriver` 隔离；ADR-0005 记录 chaser-oxide 评估：公开检索未找到可靠项目来源，本阶段不引入依赖。
 - 明确不做：不推倒重写为 Playwright/Node，不在未验证前切换默认驱动。
 - 规模（S·M·L）：M
 

@@ -7,7 +7,7 @@ use bizfinder_core::domain::StageError;
 use bizfinder_core::environment::SystemProbe;
 use bizfinder_core::paths::AppPaths;
 use bizfinder_core::pipeline::browser::{
-    load_page_with_driver, load_page_with_retry_and_driver, BrowserLaunchOptions,
+    load_page_with_driver, load_page_with_retry_and_driver, BrowserDriver, BrowserLaunchOptions,
     NavigationInterruption, NavigationInterruptionKind, NavigationOutcome, NavigationRetryDelayer,
     NavigationRetryOptions, PageLoader,
 };
@@ -476,6 +476,12 @@ impl PageLoader for RecordingPageLoader {
                     )))
                 })
         }
+    }
+}
+
+impl BrowserDriver for RecordingPageLoader {
+    fn driver_name(&self) -> &'static str {
+        "recording"
     }
 }
 

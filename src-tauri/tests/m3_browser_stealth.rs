@@ -1,6 +1,7 @@
 use bizfinder_core::domain::StageError;
 use bizfinder_core::pipeline::browser::{
-    browser_launch_args, BrowserLaunchOptions, BrowserStealthOptions,
+    browser_launch_args, BrowserDriver, BrowserLaunchOptions, BrowserStealthOptions,
+    ChromiumoxidePageLoader,
 };
 use std::path::PathBuf;
 
@@ -40,6 +41,15 @@ fn browser_launch_args_reject_empty_proxy_configuration() {
 
     assert!(matches!(error, StageError::Navigation(_)));
     assert!(error.to_string().contains("proxy"));
+}
+
+#[test]
+fn chromiumoxide_driver_implements_browser_driver_boundary() {
+    fn driver_name(driver: &impl BrowserDriver) -> &'static str {
+        driver.driver_name()
+    }
+
+    assert_eq!(driver_name(&ChromiumoxidePageLoader), "chromiumoxide");
 }
 
 fn launch_options(stealth: Option<BrowserStealthOptions>) -> BrowserLaunchOptions {

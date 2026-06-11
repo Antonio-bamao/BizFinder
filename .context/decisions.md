@@ -37,3 +37,15 @@
 - 取舍（利弊，放弃了什么）：保留现有成果、Rust 学习目标和运行时稳定性；牺牲 Playwright/Node 在 AI 语料和开发速度上的便利；增加一层驱动适配代码。
 - 后果（Consequences）：M3 新增 `抽象 BrowserDriver 接口 + 评估 chaser-oxide stealth 替换` 任务；任何驱动替换必须先保证现有流水线契约和测试不变，再评估是否切默认实现。
 - 取代关系（Supersedes）：无
+
+## ADR-0005：暂不切换 chaser-oxide，先以 BrowserDriver 边界承接替换可能
+
+- 编号：ADR-0005
+- 标题：暂不引入 chaser-oxide stealth 替换
+- 状态：accepted
+- 日期：2026-06-12
+- 背景（Context）：P1 看板要求抽象 BrowserDriver 接口并评估 chaser-oxide stealth 替换；当前项目已在 chromiumoxide 上完成导航、诊断订阅、列表、详情、限速、验证码暂停恢复等行为，直接替换驱动会影响整个采集链路。公开检索 `chaser-oxide` / `chaser oxide Rust browser` 未找到稳定、可采信的 crates.io 或 GitHub 项目结果。
+- 决策（Decision）：本阶段不新增 chaser-oxide 依赖，不切默认驱动；先落地 `BrowserDriver` 公共边界，chromiumoxide 继续作为默认实现；反指纹能力先通过 `BrowserStealthOptions` 注入 Chrome 启动参数。
+- 取舍（利弊，放弃了什么）：获得现有功能稳定性、测试连续性和低风险替换边界；放弃立刻尝试未知 stealth driver 的潜在收益；接受后续若出现可信 chaser-oxide 项目时需要再做一轮适配 spike。
+- 后果（Consequences）：后续替换浏览器驱动时，必须先实现 `BrowserDriver`，并补齐结果列表与详情面板阶段 driver；新驱动只有在真实 Google smoke、验证码归因、consent/区域重定向和诊断日志能力全部通过后，才能设为默认。
+- 取代关系（Supersedes）：无

@@ -155,3 +155,10 @@
 - 结果：默认 stealth=None 不改变现有行为；启用后可传 user-agent、`--disable-blink-features=AutomationControlled` 和 `--proxy-server`；本功能只降低机械指纹，不承诺绕过验证码。
 - 验证：cargo test --test m3_browser_stealth 先红后绿，3 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
 - 下一步：运行验证并提交本小结；然后继续抽象 BrowserDriver 接口 + 评估 chaser-oxide stealth 替换。
+
+## 2026-06-12 03:55｜完成 M3 BrowserDriver 抽象与 chaser-oxide 评估
+- 目标：完成 P1 `抽象 BrowserDriver 接口 + 评估 chaser-oxide stealth 替换`。
+- 动作：按 TDD 扩展 m3_browser_stealth，要求 ChromiumoxidePageLoader 实现 BrowserDriver；新增 BrowserDriver 公共 trait，加载入口改依赖 BrowserDriver；RecordingPageLoader 测试驱动补 driver_name；公开检索 chaser-oxide 未找到可靠 crates.io/GitHub 结果，写入 ADR-0005。
+- 结果：导航/启动层已有 BrowserDriver 替换边界；chromiumoxide 保持默认实现；结果列表/详情解析仍由现有阶段 traits 隔离；本阶段不引入 chaser-oxide 未知依赖。
+- 验证：cargo test --test m3_browser_stealth 先红后绿，4 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
+- 下一步：运行全量验证并提交本小结；之后可进入 M4 前端搜索表单、实时进度和暂停/继续 UI。

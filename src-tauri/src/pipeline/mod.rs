@@ -10,7 +10,9 @@ use crate::environment::{
     run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe, SystemProbe,
 };
 use crate::paths::AppPaths;
-use browser::{load_page_with_driver, BrowserLaunchOptions, ChromiumoxidePageLoader, PageLoader};
+use browser::{
+    load_page_with_driver, BrowserDriver, BrowserLaunchOptions, ChromiumoxidePageLoader,
+};
 use detail::{
     extract_detail_with_driver, open_detail_with_rate_limit_and_driver, NoopBusinessDetailDriver,
     NoopDetailPanelDriver, OpenDetailOptions,
@@ -85,7 +87,7 @@ pub async fn load_page_visible(url: &str) -> Result<(), StageError> {
 }
 
 pub async fn load_page_with_visibility_and_driver(
-    driver: &impl PageLoader,
+    driver: &impl BrowserDriver,
     paths: &AppPaths,
     probe: &impl SystemProbe,
     url: &str,
