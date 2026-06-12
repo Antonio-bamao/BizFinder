@@ -3,6 +3,7 @@ pub mod detail;
 pub mod rate_limit;
 pub mod results;
 pub mod resume;
+pub mod runner;
 pub mod selectors;
 
 use crate::domain::{Business, PlaceRef, StageError};

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::db::{
     create_job_with_pool, job_last_cursor_with_pool, resume_job_with_pool,
@@ -9,6 +9,7 @@ use crate::environment::{run_startup_checks_with_probe, StartupReport, StdSystem
 use crate::logging::StageEvent;
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
+use crate::pipeline::runner::{pipeline_stage_log_file, run_collection_job};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -47,7 +48,9 @@ pub fn run_startup_checks() -> StartupReport {
 #[tauri::command]
 pub async fn start_collection_job(input: SearchInput) -> Result<JobControlState, StageError> {
     let pool = open_local_pool().await?;
-    start_collection_job_with_pool(&pool, input).await
+    let job = start_collection_job_with_pool(&pool, input.clone()).await?;
+    spawn_collection_runner(job.job_id, input);
+    Ok(job)
 }
 
 pub async fn start_collection_job_with_pool(
@@ -175,10 +178,6 @@ async fn job_control_state(
     })
 }
 
-fn pipeline_stage_log_file(paths: &AppPaths) -> PathBuf {
-    paths.logs_dir.join("pipeline.jsonl")
-}
-
 async fn open_local_pool() -> Result<SqlitePool, StageError> {
     let paths = AppPaths::default_local();
     std::fs::create_dir_all(&paths.data_dir)
@@ -200,4 +199,32 @@ async fn open_local_pool() -> Result<SqlitePool, StageError> {
         .map_err(|error| StageError::Storage(error.to_string()))?;
 
     Ok(pool)
+}
+
+fn spawn_collection_runner(job_id: i64, input: SearchInput) {
+    tauri::async_runtime::spawn(async move {
+        let paths = AppPaths::default_local();
+        let pool = match open_local_pool().await {
+            Ok(pool) => pool,
+            Err(error) => {
+                let error_message = error.to_string();
+                tracing::error!(
+                    job_id,
+                    error = error_message.as_str(),
+                    "failed to open local pool for collection runner"
+                );
+                return;
+            }
+        };
+        let log_file = pipeline_stage_log_file(&paths);
+
+        if let Err(error) = run_collection_job(&pool, &log_file, job_id, &input).await {
+            let error_message = error.to_string();
+            tracing::warn!(
+                job_id,
+                error = error_message.as_str(),
+                "collection runner stopped with error"
+            );
+        }
+    });
 }

@@ -190,3 +190,10 @@
 - 结果：UI 已能展示真实 job 进度与阶段日志，不再只显示笼统“采集中”；当前仍未接完整采集 runner，因此日志需要后续流水线写入 `pipeline.jsonl` 才会增长。
 - 验证：m4_job_commands 先红后绿，5 个测试通过；`npm test` 6 个测试通过；`npm run build` 通过。
 - 下一步：接最小采集 runner，让阶段日志和 scraped_count 随真实流水线推进，或进入结果表格排序/筛选。
+
+## 2026-06-13 01:06｜完成 M4 最小采集 runner
+- 目标：接最小采集 runner，让进度和日志随着流水线推进。
+- 动作：按 TDD 新增 m4_collection_runner；新增 `pipeline::runner` 与 `CollectionPipeline` 可注入边界；runner 按 build_search_url → load_page → scroll_results → open_detail → extract_detail → save_business 推进，每个阶段写 StageEvent；成功保存后更新 scraped_count 与 last_cursor；阶段失败时写 error 日志并把 job 切 failed + error_summary；Tauri `start_collection_job` 创建 running job 后后台启动 runner。
+- 结果：第 25 行进度/日志面板已有真实事件来源；当前生产 runner 先接现有高层阶段，后续仍需把持久 Browser/Page driver 接到 scroll/open/extract，避免在未连接 DOM driver 的阶段停在 NotImplemented。
+- 验证：m4_collection_runner 先红后绿，2 个测试通过；m4_job_commands 5 个测试通过；`npm test` 6 个测试通过；`npm run build` 通过。
+- 下一步：补持久浏览器会话，把 load → scroll → open → extract 接在同一个 page 上，或先做结果表格排序/筛选。
