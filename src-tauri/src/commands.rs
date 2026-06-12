@@ -1,9 +1,12 @@
+use std::path::{Path, PathBuf};
+
 use crate::db::{
     create_job_with_pool, job_last_cursor_with_pool, resume_job_with_pool,
     transition_job_status_with_pool,
 };
 use crate::domain::{JobStatus, SearchInput, StageError};
 use crate::environment::{run_startup_checks_with_probe, StartupReport, StdSystemProbe};
+use crate::logging::StageEvent;
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
 use serde::{Deserialize, Serialize};
@@ -17,6 +20,16 @@ pub struct JobControlState {
     pub job_id: i64,
     pub status: String,
     pub last_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobProgressSnapshot {
+    pub job_id: i64,
+    pub status: String,
+    pub target_count: i64,
+    pub scraped_count: i64,
+    pub last_cursor: Option<String>,
+    pub error_summary: Option<String>,
 }
 
 #[tauri::command]
@@ -86,6 +99,70 @@ pub async fn resume_collection_job_with_pool(
     job_control_state(pool, job_id, JobStatus::Running).await
 }
 
+#[tauri::command]
+pub async fn get_job_progress(job_id: i64) -> Result<JobProgressSnapshot, StageError> {
+    let pool = open_local_pool().await?;
+    get_job_progress_with_pool(&pool, job_id).await
+}
+
+pub async fn get_job_progress_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+) -> Result<JobProgressSnapshot, StageError> {
+    let row: (String, i64, i64, Option<String>, Option<String>) = sqlx::query_as(
+        r#"
+SELECT status,
+       COALESCE(target_count, 0),
+       COALESCE(scraped_count, 0),
+       last_cursor,
+       error_summary
+FROM jobs
+WHERE id = ?
+"#,
+    )
+    .bind(job_id)
+    .fetch_one(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(JobProgressSnapshot {
+        job_id,
+        status: row.0,
+        target_count: row.1,
+        scraped_count: row.2,
+        last_cursor: row.3,
+        error_summary: row.4,
+    })
+}
+
+#[tauri::command]
+pub fn list_recent_stage_events(job_id: i64, limit: usize) -> Result<Vec<StageEvent>, StageError> {
+    let paths = AppPaths::default_local();
+    list_recent_stage_events_from_file(&pipeline_stage_log_file(&paths), job_id, limit)
+}
+
+pub fn list_recent_stage_events_from_file(
+    log_file: &Path,
+    job_id: i64,
+    limit: usize,
+) -> Result<Vec<StageEvent>, StageError> {
+    if limit == 0 || !log_file.exists() {
+        return Ok(Vec::new());
+    }
+
+    let content = std::fs::read_to_string(log_file)
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    let mut events = content
+        .lines()
+        .filter_map(|line| serde_json::from_str::<StageEvent>(line).ok())
+        .filter(|event| event.job_id == job_id)
+        .collect::<Vec<_>>();
+    events.reverse();
+    events.truncate(limit);
+
+    Ok(events)
+}
+
 async fn job_control_state(
     pool: &SqlitePool,
     job_id: i64,
@@ -96,6 +173,10 @@ async fn job_control_state(
         status: status.as_str().to_string(),
         last_cursor: job_last_cursor_with_pool(pool, job_id).await?,
     })
+}
+
+fn pipeline_stage_log_file(paths: &AppPaths) -> PathBuf {
+    paths.logs_dir.join("pipeline.jsonl")
 }
 
 async fn open_local_pool() -> Result<SqlitePool, StageError> {

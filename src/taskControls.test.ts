@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildSearchInput,
+  getProgressPercent,
   getPrimaryTaskAction,
+  stageOutcomeLabel,
   getTaskStatusLabel,
   taskStatusFromJobControl,
   type SearchFormDraft,
@@ -69,4 +71,36 @@ test("job control response maps backend status to task status", () => {
     }),
     "paused",
   );
+});
+
+test("progress percent clamps to the target count", () => {
+  assert.equal(
+    getProgressPercent({
+      job_id: 1,
+      status: "running",
+      target_count: 25,
+      scraped_count: 5,
+      last_cursor: null,
+      error_summary: null,
+    }),
+    20,
+  );
+  assert.equal(
+    getProgressPercent({
+      job_id: 1,
+      status: "running",
+      target_count: 10,
+      scraped_count: 99,
+      last_cursor: null,
+      error_summary: null,
+    }),
+    100,
+  );
+});
+
+test("stage outcome labels are user facing", () => {
+  assert.equal(stageOutcomeLabel("started"), "开始");
+  assert.equal(stageOutcomeLabel("success"), "成功");
+  assert.equal(stageOutcomeLabel("error"), "错误");
+  assert.equal(stageOutcomeLabel("skipped"), "跳过");
 });

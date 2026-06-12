@@ -183,3 +183,10 @@
 - 结果：M4 搜索表单已从纯前端状态切换升级为真实 job 控制入口；仍未启动完整抓取流水线，也未做结果表格/实时日志。
 - 验证：m4_job_commands 先红后绿，3 个测试通过；`npm test` 4 个测试通过；`npm run build` 通过。
 - 下一步：继续 M4 实时进度 + 日志面板，或先接最小采集流水线 runner。
+
+## 2026-06-13 00:37｜完成 M4 实时进度与日志面板
+- 目标：完成 M4 实时进度 + 日志面板，显示具体 StageError 类型。
+- 动作：按 TDD 扩展 m4_job_commands；新增 `get_job_progress` 与 `list_recent_stage_events` Tauri commands；进度从 SQLite jobs 读取 status、target_count、scraped_count、last_cursor、error_summary；日志从 `logs/pipeline.jsonl` 读取并按 job_id 过滤最近 StageEvent；前端 active job 后每 2 秒轮询进度与日志，新增进度条、指标、错误摘要和日志列表。
+- 结果：UI 已能展示真实 job 进度与阶段日志，不再只显示笼统“采集中”；当前仍未接完整采集 runner，因此日志需要后续流水线写入 `pipeline.jsonl` 才会增长。
+- 验证：m4_job_commands 先红后绿，5 个测试通过；`npm test` 6 个测试通过；`npm run build` 通过。
+- 下一步：接最小采集 runner，让阶段日志和 scraped_count 随真实流水线推进，或进入结果表格排序/筛选。

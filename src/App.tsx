@@ -1,13 +1,17 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   buildSearchInput,
+  getProgressPercent,
   getPrimaryTaskAction,
   getTaskStatusLabel,
+  stageOutcomeLabel,
   taskStatusFromJobControl,
   type JobControlState,
+  type JobProgressSnapshot,
   type SearchFormDraft,
   type SearchInputPayload,
+  type StageLogEvent,
   type TaskStatus,
 } from "./taskControls";
 
@@ -47,9 +51,12 @@ export default function App() {
   const [status, setStatus] = useState<TaskStatus>("idle");
   const [lastInput, setLastInput] = useState<SearchInputPayload | null>(null);
   const [activeJob, setActiveJob] = useState<JobControlState | null>(null);
+  const [progress, setProgress] = useState<JobProgressSnapshot | null>(null);
+  const [stageLogs, setStageLogs] = useState<StageLogEvent[]>([]);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const primaryAction = useMemo(() => getPrimaryTaskAction(status), [status]);
+  const progressPercent = progress ? getProgressPercent(progress) : 0;
 
   const updateDraft = <Key extends keyof SearchFormDraft>(
     key: Key,
@@ -136,6 +143,65 @@ export default function App() {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!activeJob) {
+      setProgress(null);
+      setStageLogs([]);
+      return;
+    }
+
+    let cancelled = false;
+
+    const refreshTelemetry = async () => {
+      try {
+        const [nextProgress, nextLogs] = await Promise.all([
+          invoke<JobProgressSnapshot>("get_job_progress", {
+            jobId: activeJob.job_id,
+          }),
+          invoke<StageLogEvent[]>("list_recent_stage_events", {
+            jobId: activeJob.job_id,
+            limit: 12,
+          }),
+        ]);
+
+        if (cancelled) {
+          return;
+        }
+
+        setProgress(nextProgress);
+        setStageLogs(nextLogs);
+        setActiveJob((current) =>
+          current && current.job_id === nextProgress.job_id
+            ? {
+                ...current,
+                status: nextProgress.status,
+                last_cursor: nextProgress.last_cursor,
+              }
+            : current,
+        );
+        setStatus(
+          taskStatusFromJobControl({
+            job_id: nextProgress.job_id,
+            status: nextProgress.status,
+            last_cursor: nextProgress.last_cursor,
+          }),
+        );
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(`进度刷新失败：${stageErrorMessage(error)}`);
+        }
+      }
+    };
+
+    void refreshTelemetry();
+    const timer = window.setInterval(refreshTelemetry, 2000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeJob?.job_id]);
 
   return (
     <main className="app-shell">
@@ -233,6 +299,38 @@ export default function App() {
               </dl>
             ) : null}
           </section>
+          <section className="panel progress-panel">
+            <div className="panel-heading">
+              <h2>实时进度</h2>
+              {progress ? <span>{progressPercent}%</span> : null}
+            </div>
+            {progress ? (
+              <>
+                <div className="progress-track" aria-label="采集进度">
+                  <div style={{ width: `${progressPercent}%` }} />
+                </div>
+                <dl className="progress-metrics">
+                  <div>
+                    <dt>已采集</dt>
+                    <dd>{progress.scraped_count}</dd>
+                  </div>
+                  <div>
+                    <dt>目标</dt>
+                    <dd>{progress.target_count}</dd>
+                  </div>
+                  <div>
+                    <dt>状态</dt>
+                    <dd>{getTaskStatusLabel(taskStatusFromJobControl(progress))}</dd>
+                  </div>
+                </dl>
+                {progress.error_summary ? (
+                  <p className="error-summary">{progress.error_summary}</p>
+                ) : null}
+              </>
+            ) : (
+              <div className="compact-empty">等待任务启动</div>
+            )}
+          </section>
           <section className="panel">
             <h2>流水线</h2>
             <ol className="stage-list">
@@ -243,6 +341,31 @@ export default function App() {
                 </li>
               ))}
             </ol>
+          </section>
+          <section className="panel log-panel">
+            <h2>日志</h2>
+            {stageLogs.length > 0 ? (
+              <ol className="log-list">
+                {stageLogs.map((event, index) => (
+                  <li key={`${event.stage}-${event.place_index ?? "job"}-${index}`}>
+                    <span data-outcome={event.outcome}>
+                      {stageOutcomeLabel(event.outcome)}
+                    </span>
+                    <div>
+                      <strong>{event.stage}</strong>
+                      <p>
+                        {event.place_index === null
+                          ? "任务级事件"
+                          : `结果 #${event.place_index}`}
+                      </p>
+                      {event.error ? <p>{event.error}</p> : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="compact-empty">等待阶段日志</div>
+            )}
           </section>
           <section className="panel">
             <h2>结果</h2>

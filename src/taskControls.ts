@@ -21,6 +21,23 @@ export type JobControlState = {
   last_cursor: string | null;
 };
 
+export type JobProgressSnapshot = {
+  job_id: number;
+  status: string;
+  target_count: number;
+  scraped_count: number;
+  last_cursor: string | null;
+  error_summary: string | null;
+};
+
+export type StageLogEvent = {
+  job_id: number;
+  stage: string;
+  place_index: number | null;
+  outcome: string;
+  error: string | null;
+};
+
 export type PrimaryTaskAction = {
   action: TaskAction;
   label: string;
@@ -81,5 +98,31 @@ export function taskStatusFromJobControl(job: JobControlState): TaskStatus {
       return "failed";
     default:
       return "idle";
+  }
+}
+
+export function getProgressPercent(progress: JobProgressSnapshot): number {
+  if (progress.target_count <= 0) {
+    return 0;
+  }
+
+  return Math.min(
+    100,
+    Math.max(0, Math.round((progress.scraped_count / progress.target_count) * 100)),
+  );
+}
+
+export function stageOutcomeLabel(outcome: string): string {
+  switch (outcome) {
+    case "started":
+      return "开始";
+    case "success":
+      return "成功";
+    case "error":
+      return "错误";
+    case "skipped":
+      return "跳过";
+    default:
+      return outcome;
   }
 }

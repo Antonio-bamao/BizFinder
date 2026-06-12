@@ -7,8 +7,8 @@ pub mod paths;
 pub mod pipeline;
 
 use commands::{
-    pause_collection_job, resume_collection_job, run_startup_checks, start_collection_job,
-    validate_search_input,
+    get_job_progress, list_recent_stage_events, pause_collection_job, resume_collection_job,
+    run_startup_checks, start_collection_job, validate_search_input,
 };
 
 pub fn run() {
@@ -20,7 +20,9 @@ pub fn run() {
             run_startup_checks,
             start_collection_job,
             pause_collection_job,
-            resume_collection_job
+            resume_collection_job,
+            get_job_progress,
+            list_recent_stage_events
         ])
         .run(tauri::generate_context!())
         .expect("failed to run BizFinder");

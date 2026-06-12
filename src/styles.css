@@ -146,11 +146,12 @@ button:disabled {
 
 .side-panel {
   display: grid;
-  grid-template-rows: auto auto 1fr;
+  grid-template-rows: auto auto auto minmax(180px, 1fr) auto;
   gap: 16px;
   padding: 16px 16px 16px 0;
   border-left: 1px solid #dbe1ea;
   background: #fafbfe;
+  overflow: auto;
 }
 
 .status-panel {
@@ -215,6 +216,79 @@ button:disabled {
   background: #ffffff;
 }
 
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.panel-heading span {
+  color: #147d64;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.progress-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e5eaf2;
+}
+
+.progress-track div {
+  height: 100%;
+  border-radius: inherit;
+  background: #147d64;
+  transition: width 160ms ease;
+}
+
+.progress-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.progress-metrics div {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.progress-metrics dt {
+  color: #667085;
+  font-size: 12px;
+}
+
+.progress-metrics dd {
+  margin: 0;
+  color: #172033;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.error-summary {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  color: #7a271a;
+  background: #fff1ed;
+  overflow-wrap: anywhere;
+}
+
+.compact-empty {
+  display: grid;
+  min-height: 72px;
+  place-items: center;
+  border: 1px dashed #c8d0dc;
+  border-radius: 8px;
+  color: #667085;
+}
+
 .stage-list {
   display: grid;
   gap: 8px;
@@ -240,6 +314,68 @@ button:disabled {
   background: #35455d;
   font-size: 12px;
   font-weight: 700;
+}
+
+.log-panel {
+  align-content: start;
+  min-height: 0;
+}
+
+.log-list {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.log-list li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.log-list span {
+  align-self: start;
+  display: inline-grid;
+  height: 24px;
+  place-items: center;
+  border-radius: 999px;
+  color: #ffffff;
+  background: #35455d;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.log-list span[data-outcome="success"] {
+  background: #147d64;
+}
+
+.log-list span[data-outcome="error"] {
+  background: #c93c37;
+}
+
+.log-list span[data-outcome="skipped"] {
+  background: #9a6700;
+}
+
+.log-list strong {
+  display: block;
+  color: #172033;
+  overflow-wrap: anywhere;
+}
+
+.log-list p {
+  margin-top: 3px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .empty-state {
