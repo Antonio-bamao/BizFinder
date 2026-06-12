@@ -4,6 +4,7 @@ import {
   buildSearchInput,
   getPrimaryTaskAction,
   getTaskStatusLabel,
+  taskStatusFromJobControl,
   type SearchFormDraft,
 } from "./taskControls.js";
 
@@ -52,5 +53,20 @@ test("search input rejects invalid quota before invoking backend", () => {
         visibleBrowser: false,
       }),
     /quota must be between 1 and 1000/,
+  );
+});
+
+test("job control response maps backend status to task status", () => {
+  assert.equal(
+    taskStatusFromJobControl({ job_id: 1, status: "running", last_cursor: null }),
+    "running",
+  );
+  assert.equal(
+    taskStatusFromJobControl({
+      job_id: 1,
+      status: "paused",
+      last_cursor: "place_index:7",
+    }),
+    "paused",
   );
 });

@@ -176,3 +176,10 @@
 - 结果：M4 前端已具备搜索条件输入、配额 1-1000 前置校验、显示浏览器开关、任务状态展示和开始/暂停/继续基础交互；真实采集编排命令仍留到后续 M4 步骤接入。
 - 验证：taskControls 测试先因缺少模块红灯，补实现后 `npm test` 通过；`npm run build` 通过；Browser 桌面/移动宽度检查无横向溢出，控制台无应用错误。
 - 下一步：继续 M4 后续编排：把开始/暂停/继续接入真实 job 创建、运行、暂停、恢复命令，并显示实时进度/日志。
+
+## 2026-06-13 00:04｜完成 M4 任务编排命令接入
+- 目标：把开始/暂停/继续接入真实 job 创建、运行、暂停、恢复命令。
+- 动作：按 TDD 新增 m4_job_commands；公开 commands 模块；新增 JobControlState 和 `start_collection_job` / `pause_collection_job` / `resume_collection_job` Tauri commands；命令使用本地 SQLite schema，开始时创建 job 并切 running，暂停时写 paused 与可选 `place_index:{n}` 断点，继续时恢复 running 并返回 last_cursor；前端按钮改为调用这些命令并展示 job_id/断点。
+- 结果：M4 搜索表单已从纯前端状态切换升级为真实 job 控制入口；仍未启动完整抓取流水线，也未做结果表格/实时日志。
+- 验证：m4_job_commands 先红后绿，3 个测试通过；`npm test` 4 个测试通过；`npm run build` 通过。
+- 下一步：继续 M4 实时进度 + 日志面板，或先接最小采集流水线 runner。

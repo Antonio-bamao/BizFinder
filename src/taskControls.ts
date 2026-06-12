@@ -15,6 +15,12 @@ export type SearchInputPayload = {
   visible_browser: boolean;
 };
 
+export type JobControlState = {
+  job_id: number;
+  status: string;
+  last_cursor: string | null;
+};
+
 export type PrimaryTaskAction = {
   action: TaskAction;
   label: string;
@@ -61,4 +67,19 @@ export function buildSearchInput(draft: SearchFormDraft): SearchInputPayload {
     target_count: quota,
     visible_browser: draft.visibleBrowser,
   };
+}
+
+export function taskStatusFromJobControl(job: JobControlState): TaskStatus {
+  switch (job.status) {
+    case "running":
+      return "running";
+    case "paused":
+      return "paused";
+    case "done":
+      return "done";
+    case "failed":
+      return "failed";
+    default:
+      return "idle";
+  }
 }

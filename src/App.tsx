@@ -4,6 +4,8 @@ import {
   buildSearchInput,
   getPrimaryTaskAction,
   getTaskStatusLabel,
+  taskStatusFromJobControl,
+  type JobControlState,
   type SearchFormDraft,
   type SearchInputPayload,
   type TaskStatus,
@@ -44,6 +46,7 @@ export default function App() {
   });
   const [status, setStatus] = useState<TaskStatus>("idle");
   const [lastInput, setLastInput] = useState<SearchInputPayload | null>(null);
+  const [activeJob, setActiveJob] = useState<JobControlState | null>(null);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const primaryAction = useMemo(() => getPrimaryTaskAction(status), [status]);
@@ -59,14 +62,57 @@ export default function App() {
     event.preventDefault();
 
     if (primaryAction.action === "pause") {
-      setStatus("paused");
-      setMessage("任务已暂停，当前条件保留");
+      if (!activeJob) {
+        setStatus("failed");
+        setMessage("缺少当前任务，无法暂停");
+        return;
+      }
+
+      setIsSubmitting(true);
+      setMessage("正在暂停任务");
+      try {
+        const paused = await invoke<JobControlState>("pause_collection_job", {
+          jobId: activeJob.job_id,
+          lastCompletedPlaceIndex: null,
+        });
+        setActiveJob(paused);
+        setStatus(taskStatusFromJobControl(paused));
+        setMessage("任务已暂停，断点已保留");
+      } catch (error) {
+        setStatus("failed");
+        setMessage(stageErrorMessage(error));
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
     if (primaryAction.action === "resume") {
-      setStatus("running");
-      setMessage("任务已继续");
+      if (!activeJob) {
+        setStatus("failed");
+        setMessage("缺少当前任务，无法继续");
+        return;
+      }
+
+      setIsSubmitting(true);
+      setMessage("正在继续任务");
+      try {
+        const resumed = await invoke<JobControlState>("resume_collection_job", {
+          jobId: activeJob.job_id,
+        });
+        setActiveJob(resumed);
+        setStatus(taskStatusFromJobControl(resumed));
+        setMessage(
+          resumed.last_cursor
+            ? `任务已继续，将从 ${resumed.last_cursor} 恢复`
+            : "任务已继续",
+        );
+      } catch (error) {
+        setStatus("failed");
+        setMessage(stageErrorMessage(error));
+      } finally {
+        setIsSubmitting(false);
+      }
       return;
     }
 
@@ -75,12 +121,14 @@ export default function App() {
 
     try {
       const input = buildSearchInput(draft);
-      const validated = await invoke<SearchInputPayload>("validate_search_input", {
+      await invoke<SearchInputPayload>("validate_search_input", {
         input,
       });
-      setLastInput(validated);
-      setStatus("running");
-      setMessage("搜索条件已通过校验，等待接入采集编排");
+      const job = await invoke<JobControlState>("start_collection_job", { input });
+      setLastInput(input);
+      setActiveJob(job);
+      setStatus(taskStatusFromJobControl(job));
+      setMessage(`任务 #${job.job_id} 已创建并启动`);
     } catch (error) {
       setStatus("failed");
       setMessage(stageErrorMessage(error));
@@ -158,6 +206,12 @@ export default function App() {
             <strong data-status={status}>{getTaskStatusLabel(status)}</strong>
             {lastInput ? (
               <dl className="task-summary">
+                {activeJob ? (
+                  <div>
+                    <dt>任务</dt>
+                    <dd>#{activeJob.job_id}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>地区</dt>
                   <dd>{lastInput.region}</dd>
@@ -170,6 +224,12 @@ export default function App() {
                   <dt>配额</dt>
                   <dd>{lastInput.target_count}</dd>
                 </div>
+                {activeJob?.last_cursor ? (
+                  <div>
+                    <dt>断点</dt>
+                    <dd>{activeJob.last_cursor}</dd>
+                  </div>
+                ) : null}
               </dl>
             ) : null}
           </section>
