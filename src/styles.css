@@ -59,10 +59,10 @@ p {
 
 .search-form {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(200px, 1.3fr) 96px 96px;
+  grid-template-columns: minmax(150px, 1fr) minmax(190px, 1.3fr) 88px 104px 88px;
   gap: 12px;
   align-items: end;
-  width: min(720px, 100%);
+  width: min(820px, 100%);
 }
 
 label {
@@ -82,6 +82,30 @@ input {
   background: #ffffff;
 }
 
+input:disabled {
+  color: #667085;
+  background: #eef2f7;
+}
+
+.checkbox-field {
+  height: 38px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid #c8d0dc;
+  border-radius: 8px;
+  background: #ffffff;
+  white-space: nowrap;
+}
+
+.checkbox-field input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+}
+
 button {
   height: 38px;
   border: 0;
@@ -90,6 +114,11 @@ button {
   background: #1f6feb;
   font-weight: 700;
   cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.66;
 }
 
 .workspace {
@@ -117,11 +146,64 @@ button {
 
 .side-panel {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   gap: 16px;
   padding: 16px 16px 16px 0;
   border-left: 1px solid #dbe1ea;
   background: #fafbfe;
+}
+
+.status-panel {
+  grid-template-columns: 1fr auto;
+  align-items: start;
+}
+
+.status-panel strong {
+  display: inline-grid;
+  min-width: 72px;
+  height: 28px;
+  place-items: center;
+  border-radius: 999px;
+  color: #ffffff;
+  background: #35455d;
+  font-size: 12px;
+}
+
+.status-panel strong[data-status="running"] {
+  background: #147d64;
+}
+
+.status-panel strong[data-status="paused"] {
+  background: #9a6700;
+}
+
+.status-panel strong[data-status="failed"] {
+  background: #c93c37;
+}
+
+.task-summary {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.task-summary div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 8px;
+}
+
+.task-summary dt {
+  color: #667085;
+  font-size: 12px;
+}
+
+.task-summary dd {
+  min-width: 0;
+  margin: 0;
+  color: #172033;
+  overflow-wrap: anywhere;
 }
 
 .panel {

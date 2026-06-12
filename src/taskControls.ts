@@ -1,0 +1,64 @@
+export type TaskStatus = "idle" | "running" | "paused" | "done" | "failed";
+export type TaskAction = "start" | "pause" | "resume";
+
+export type SearchFormDraft = {
+  region: string;
+  keyword: string;
+  quota: string;
+  visibleBrowser: boolean;
+};
+
+export type SearchInputPayload = {
+  region: string;
+  keyword: string;
+  target_count: number;
+  visible_browser: boolean;
+};
+
+export type PrimaryTaskAction = {
+  action: TaskAction;
+  label: string;
+  disabled: boolean;
+};
+
+export function getPrimaryTaskAction(status: TaskStatus): PrimaryTaskAction {
+  if (status === "running") {
+    return { action: "pause", label: "暂停", disabled: false };
+  }
+
+  if (status === "paused") {
+    return { action: "resume", label: "继续", disabled: false };
+  }
+
+  return { action: "start", label: "开始", disabled: false };
+}
+
+export function getTaskStatusLabel(status: TaskStatus): string {
+  switch (status) {
+    case "idle":
+      return "未开始";
+    case "running":
+      return "运行中";
+    case "paused":
+      return "已暂停";
+    case "done":
+      return "已完成";
+    case "failed":
+      return "失败";
+  }
+}
+
+export function buildSearchInput(draft: SearchFormDraft): SearchInputPayload {
+  const quota = Number(draft.quota);
+
+  if (!Number.isInteger(quota) || quota < 1 || quota > 1000) {
+    throw new Error("quota must be between 1 and 1000");
+  }
+
+  return {
+    region: draft.region.trim(),
+    keyword: draft.keyword.trim(),
+    target_count: quota,
+    visible_browser: draft.visibleBrowser,
+  };
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "noEmit": false,
+    "outDir": ".tmp-test"
+  },
+  "include": ["src/**/*.test.ts", "src/taskControls.ts", "src/node-test.d.ts"]
+}
