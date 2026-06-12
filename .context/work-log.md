@@ -162,3 +162,10 @@
 - 结果：导航/启动层已有 BrowserDriver 替换边界；chromiumoxide 保持默认实现；结果列表/详情解析仍由现有阶段 traits 隔离；本阶段不引入 chaser-oxide 未知依赖。
 - 验证：cargo test --test m3_browser_stealth 先红后绿，4 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
 - 下一步：运行全量验证并提交本小结；之后可进入 M4 前端搜索表单、实时进度和暂停/继续 UI。
+
+## 2026-06-12 22:26｜修复 Tauri dev 窗口 localhost 拒绝连接
+- 目标：修复 Tauri 窗口打开后显示 `localhost 拒绝连接 / ERR_CONNECTION_REFUSED`。
+- 动作：确认 Vite 只监听 `[::1]:1420` 而 WebView 访问 `localhost` 可能走 IPv4；将 Vite server host 固定为 `127.0.0.1`，并将 Tauri devUrl 改为 `http://127.0.0.1:1420`；新增 `npm start` 别名指向 `tauri dev`。
+- 结果：`http://127.0.0.1:1420` 返回 200，Tauri dev 不再因 localhost IPv4/IPv6 不一致加载失败。
+- 验证：Invoke-WebRequest `http://127.0.0.1:1420` 返回 200；待运行 npm build 和上下文校验后提交。
+- 下一步：提交修复后继续 M4 前端界面。
