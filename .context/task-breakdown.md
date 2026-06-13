@@ -249,6 +249,7 @@
 - 输入：jobs、businesses、upsert outcome 统计。
 - 输出：任务历史列表、去重统计、任务详情入口。
 - DoD（可自检的完成定义）：可查看历史任务状态；新增/更新/重复数量可区分；删除或隐藏任务需二次确认。
+- 实现备注：已新增 `list_job_history` Tauri command，按 `updated_at desc, id desc` 返回最近任务；新增数按当前任务 `businesses.job_id` 计数，已存在数按 `scraped_count - 新增数` 且下限为 0 统计，匹配 Duplicate/Ignore 去重口径；前端侧栏新增任务历史面板，显示新增/已存在/已处理统计，并可点击 `查看` 切换到历史任务详情。
 - 明确不做：不做云端同步任务历史。
 - 规模（S·M·L）：M
 

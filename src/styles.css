@@ -455,6 +455,49 @@ a:hover {
   overflow-wrap: anywhere;
 }
 
+.history-panel {
+  align-content: start;
+}
+
+.history-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.history-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 10px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.history-list li.is-selected {
+  border-color: #9fd8c8;
+  background: #e9f5f1;
+}
+
+.history-list strong {
+  display: block;
+  color: #172033;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.history-list p {
+  margin-top: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .street-view-panel {
   min-width: 0;
 }

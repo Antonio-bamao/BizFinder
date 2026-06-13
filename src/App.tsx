@@ -10,6 +10,7 @@ import {
   getBusinessMapPoints,
   getCsvExportMessage,
   getInitialSelectedBusinessId,
+  getJobHistorySummary,
   getNextResultSort,
   getProgressPercent,
   getPrimaryTaskAction,
@@ -23,6 +24,7 @@ import {
   type BusinessResultRow,
   type CsvExportResult,
   type JobControlState,
+  type JobHistoryRow,
   type JobProgressSnapshot,
   type ResultSortField,
   type ResultSortState,
@@ -78,6 +80,7 @@ export default function App() {
   const [status, setStatus] = useState<TaskStatus>("idle");
   const [lastInput, setLastInput] = useState<SearchInputPayload | null>(null);
   const [activeJob, setActiveJob] = useState<JobControlState | null>(null);
+  const [jobHistory, setJobHistory] = useState<JobHistoryRow[]>([]);
   const [progress, setProgress] = useState<JobProgressSnapshot | null>(null);
   const [stageLogs, setStageLogs] = useState<StageLogEvent[]>([]);
   const [results, setResults] = useState<BusinessResultRow[]>([]);
@@ -132,6 +135,11 @@ export default function App() {
     value: SearchFormDraft[Key],
   ) => {
     setDraft((current) => ({ ...current, [key]: value }));
+  };
+
+  const refreshJobHistory = async () => {
+    const history = await invoke<JobHistoryRow[]>("list_job_history", { limit: 8 });
+    setJobHistory(history);
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -207,6 +215,7 @@ export default function App() {
       setResults([]);
       setStatus(taskStatusFromJobControl(job));
       setMessage(`任务 #${job.job_id} 已创建并启动`);
+      void refreshJobHistory();
     } catch (error) {
       setStatus("failed");
       setMessage(stageErrorMessage(error));
@@ -214,6 +223,33 @@ export default function App() {
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const refresh = async () => {
+      try {
+        const history = await invoke<JobHistoryRow[]>("list_job_history", {
+          limit: 8,
+        });
+        if (!cancelled) {
+          setJobHistory(history);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setMessage(`任务历史刷新失败：${stageErrorMessage(error)}`);
+        }
+      }
+    };
+
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeJob) {
@@ -269,6 +305,7 @@ export default function App() {
             last_cursor: nextProgress.last_cursor,
           }),
         );
+        void refreshJobHistory();
       } catch (error) {
         if (!cancelled) {
           setMessage(`进度刷新失败：${stageErrorMessage(error)}`);
@@ -379,6 +416,22 @@ export default function App() {
     } finally {
       setIsExportingCsv(false);
     }
+  };
+
+  const viewHistoryJob = (row: JobHistoryRow) => {
+    setActiveJob({
+      job_id: row.job_id,
+      status: row.status,
+      last_cursor: row.last_cursor,
+    });
+    setLastInput({
+      region: row.region,
+      keyword: row.keyword,
+      target_count: row.target_count,
+      visible_browser: draft.visibleBrowser,
+    });
+    setStatus(taskStatusFromJobControl(row));
+    setMessage(`正在查看任务 #${row.job_id}`);
   };
 
   return (
@@ -576,6 +629,41 @@ export default function App() {
               </ol>
             ) : (
               <div className="compact-empty">等待阶段日志</div>
+            )}
+          </section>
+          <section className="panel history-panel">
+            <div className="panel-heading">
+              <h2>任务历史</h2>
+              <span>{jobHistory.length} 个</span>
+            </div>
+            {jobHistory.length > 0 ? (
+              <ol className="history-list">
+                {jobHistory.map((row) => (
+                  <li
+                    key={row.job_id}
+                    className={
+                      row.job_id === activeJob?.job_id ? "is-selected" : undefined
+                    }
+                  >
+                    <div>
+                      <strong>
+                        #{row.job_id} {row.region} / {row.keyword}
+                      </strong>
+                      <p>{getJobHistorySummary(row)}</p>
+                      {row.error_summary ? <p>{row.error_summary}</p> : null}
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => viewHistoryJob(row)}
+                    >
+                      查看
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="compact-empty">暂无历史任务</div>
             )}
           </section>
           <section className="panel street-view-panel">

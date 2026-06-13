@@ -1,6 +1,7 @@
 use bizfinder_core::commands::{
-    export_business_results_csv_with_pool, get_job_progress_with_pool, list_business_results_with_pool,
-    list_recent_stage_events_from_file, pause_collection_job_with_pool,
+    export_business_results_csv_with_pool, get_job_progress_with_pool,
+    list_business_results_with_pool, list_job_history_with_pool, list_recent_stage_events_from_file,
+    pause_collection_job_with_pool,
     resume_collection_job_with_pool, start_collection_job_with_pool,
 };
 use bizfinder_core::domain::SearchInput;
@@ -210,6 +211,46 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
     assert!(content.starts_with("name,phone,address,lat,lng,website,source_url,scraped_at\n"));
     assert!(content.contains("\"Alpha, 球衣店\",+34600000001,\"A \"\"Street\"\"\",,,,"));
     assert!(!content.contains("Bravo Store"));
+}
+
+#[tokio::test]
+async fn job_history_reports_new_and_existing_counts_newest_first() {
+    let pool = test_pool().await;
+    let older_job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start older job");
+    insert_business(&pool, older_job.job_id, "Older New", None, Some("Old Street")).await;
+    sqlx::query("UPDATE jobs SET scraped_count = 3, updated_at = ? WHERE id = ?")
+        .bind("2026-06-13T10:00:00Z")
+        .bind(older_job.job_id)
+        .execute(&pool)
+        .await
+        .expect("update older job");
+
+    let newer_job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start newer job");
+    insert_business(&pool, newer_job.job_id, "Newer A", None, Some("A Street")).await;
+    insert_business(&pool, newer_job.job_id, "Newer B", None, Some("B Street")).await;
+    sqlx::query("UPDATE jobs SET scraped_count = 5, status = 'done', updated_at = ? WHERE id = ?")
+        .bind("2026-06-13T11:00:00Z")
+        .bind(newer_job.job_id)
+        .execute(&pool)
+        .await
+        .expect("update newer job");
+
+    let history = list_job_history_with_pool(&pool, 20)
+        .await
+        .expect("job history");
+
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].job_id, newer_job.job_id);
+    assert_eq!(history[0].new_count, 2);
+    assert_eq!(history[0].existing_count, 3);
+    assert_eq!(history[0].status, "done");
+    assert_eq!(history[1].job_id, older_job.job_id);
+    assert_eq!(history[1].new_count, 1);
+    assert_eq!(history[1].existing_count, 2);
 }
 
 #[test]

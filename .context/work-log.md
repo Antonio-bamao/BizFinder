@@ -239,3 +239,10 @@
 - 结果：当前任务结果可导出为 Excel 友好的 CSV；中文/西班牙文内容使用 UTF-8 BOM，空字段保留空列，逗号和引号正确转义。
 - 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands` 8 个测试通过；`npm test` 前端 15 个测试与脚本 4 个测试通过；`npm run build` 通过。
 - 下一步：继续 M5 任务历史列表 + 去重统计，或 Excel 导出。
+
+## 2026-06-13 20:23｜完成 M5 任务历史与去重统计
+- 目标：完成任务历史列表 + 去重统计（新增 vs 已存在）。
+- 动作：按 TDD 为 m4_job_commands 增加任务历史统计测试；新增 `list_job_history` Tauri command，返回最近任务状态、目标数、已处理数、新增数、已存在数、游标和错误摘要；前端侧栏新增任务历史面板，展示新增/已存在/已处理统计，并提供 `查看` 入口切换到历史任务详情。
+- 结果：用户可在界面查看最近任务和每个任务的去重统计；统计口径为 `新增 = businesses.job_id 当前任务数量`，`已存在 = max(scraped_count - 新增, 0)`，与 Duplicate/Ignore 去重策略一致。
+- 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands` 9 个测试通过；`npm test` 前端 16 个测试与脚本 4 个测试通过；`npm run build` 通过。
+- 下一步：继续 M5 Excel 导出，或云端授权/额度客户端集成。

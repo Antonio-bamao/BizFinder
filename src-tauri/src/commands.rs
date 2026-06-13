@@ -33,6 +33,22 @@ pub struct JobProgressSnapshot {
     pub error_summary: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct JobHistoryRow {
+    pub job_id: i64,
+    pub region: String,
+    pub keyword: String,
+    pub status: String,
+    pub target_count: i64,
+    pub scraped_count: i64,
+    pub new_count: i64,
+    pub existing_count: i64,
+    pub last_cursor: Option<String>,
+    pub error_summary: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
 pub struct BusinessResultRow {
     pub id: i64,
@@ -156,6 +172,46 @@ WHERE id = ?
         last_cursor: row.3,
         error_summary: row.4,
     })
+}
+
+#[tauri::command]
+pub async fn list_job_history(limit: usize) -> Result<Vec<JobHistoryRow>, StageError> {
+    let pool = open_local_pool().await?;
+    list_job_history_with_pool(&pool, limit).await
+}
+
+pub async fn list_job_history_with_pool(
+    pool: &SqlitePool,
+    limit: usize,
+) -> Result<Vec<JobHistoryRow>, StageError> {
+    let limit = limit.clamp(1, 100) as i64;
+    sqlx::query_as::<_, JobHistoryRow>(
+        r#"
+SELECT jobs.id AS job_id,
+       jobs.region,
+       jobs.keyword,
+       jobs.status,
+       COALESCE(jobs.target_count, 0) AS target_count,
+       COALESCE(jobs.scraped_count, 0) AS scraped_count,
+       COUNT(businesses.id) AS new_count,
+       MAX(COALESCE(jobs.scraped_count, 0) - (
+         SELECT COUNT(*) FROM businesses AS counted WHERE counted.job_id = jobs.id
+       ), 0) AS existing_count,
+       jobs.last_cursor,
+       jobs.error_summary,
+       jobs.created_at,
+       jobs.updated_at
+FROM jobs
+LEFT JOIN businesses ON businesses.job_id = jobs.id
+GROUP BY jobs.id
+ORDER BY jobs.updated_at DESC, jobs.id DESC
+LIMIT ?
+"#,
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))
 }
 
 #[tauri::command]

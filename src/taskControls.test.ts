@@ -6,6 +6,7 @@ import {
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getCsvExportMessage,
+  getJobHistorySummary,
   getInitialSelectedBusinessId,
   getProgressPercent,
   getPrimaryTaskAction,
@@ -18,6 +19,7 @@ import {
   getResultPhoneDisplay,
   taskStatusFromJobControl,
   type BusinessResultRow,
+  type JobHistoryRow,
   type ResultSortState,
   type SearchFormDraft,
 } from "./taskControls.js";
@@ -314,4 +316,23 @@ test("csv export message includes row count and output path", () => {
     }),
     "已导出 2 条结果：C:\\Exports\\bizfinder-job-1.csv",
   );
+});
+
+test("job history summary reports new and existing counts", () => {
+  const row: JobHistoryRow = {
+    job_id: 7,
+    region: "Barcelona",
+    keyword: "camisetas",
+    status: "done",
+    target_count: 25,
+    scraped_count: 10,
+    new_count: 6,
+    existing_count: 4,
+    last_cursor: null,
+    error_summary: null,
+    created_at: "2026-06-13T10:00:00Z",
+    updated_at: "2026-06-13T11:00:00Z",
+  };
+
+  assert.equal(getJobHistorySummary(row), "新增 6 / 已存在 4 / 已处理 10");
 });

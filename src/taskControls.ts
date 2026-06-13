@@ -30,6 +30,21 @@ export type JobProgressSnapshot = {
   error_summary: string | null;
 };
 
+export type JobHistoryRow = {
+  job_id: number;
+  region: string;
+  keyword: string;
+  status: string;
+  target_count: number;
+  scraped_count: number;
+  new_count: number;
+  existing_count: number;
+  last_cursor: string | null;
+  error_summary: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type StageLogEvent = {
   job_id: number;
   stage: string;
@@ -216,6 +231,10 @@ export function getResultPhoneDisplay(row: BusinessResultRow): string {
 
 export function getCsvExportMessage(result: CsvExportResult): string {
   return `已导出 ${result.row_count} 条结果：${result.path}`;
+}
+
+export function getJobHistorySummary(row: JobHistoryRow): string {
+  return `新增 ${row.new_count} / 已存在 ${row.existing_count} / 已处理 ${row.scraped_count}`;
 }
 
 export function getBusinessMapPoints(
