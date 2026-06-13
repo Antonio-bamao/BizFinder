@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::db::{
     create_job_with_pool, job_last_cursor_with_pool, resume_job_with_pool,
@@ -45,6 +45,12 @@ pub struct BusinessResultRow {
     pub website: Option<String>,
     pub source_url: String,
     pub scraped_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CsvExportResult {
+    pub path: String,
+    pub row_count: usize,
 }
 
 #[tauri::command]
@@ -255,6 +261,127 @@ WHERE job_id = ?
         .fetch_all(pool)
         .await
         .map_err(|error| StageError::Storage(error.to_string()))
+}
+
+#[tauri::command]
+pub async fn export_business_results_csv(
+    job_id: i64,
+    filter: Option<String>,
+) -> Result<CsvExportResult, StageError> {
+    let pool = open_local_pool().await?;
+    let paths = AppPaths::default_local();
+    export_business_results_csv_with_pool(&pool, &paths.exports_dir, job_id, filter).await
+}
+
+pub async fn export_business_results_csv_with_pool(
+    pool: &SqlitePool,
+    export_dir: &Path,
+    job_id: i64,
+    filter: Option<String>,
+) -> Result<CsvExportResult, StageError> {
+    let rows = business_results_for_export_with_pool(pool, job_id, filter).await?;
+    std::fs::create_dir_all(export_dir).map_err(|error| StageError::Storage(error.to_string()))?;
+
+    let path = export_dir.join(format!("bizfinder-job-{job_id}.csv"));
+    let mut content = String::from("\u{feff}");
+    content.push_str("name,phone,address,lat,lng,website,source_url,scraped_at\n");
+    for row in &rows {
+        content.push_str(&csv_row(row));
+        content.push('\n');
+    }
+
+    std::fs::write(&path, content).map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(CsvExportResult {
+        path: display_path(&path),
+        row_count: rows.len(),
+    })
+}
+
+async fn business_results_for_export_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    filter: Option<String>,
+) -> Result<Vec<BusinessResultRow>, StageError> {
+    let filter = filter
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"));
+    let mut sql = String::from(
+        r#"
+SELECT id,
+       job_id,
+       name,
+       phone,
+       address,
+       lat,
+       lng,
+       website,
+       source_url,
+       scraped_at
+FROM businesses
+WHERE job_id = ?
+"#,
+    );
+
+    if filter.is_some() {
+        sql.push_str(
+            r#"
+  AND (
+    name LIKE ?
+    OR COALESCE(phone, '') LIKE ?
+    OR COALESCE(address, '') LIKE ?
+    OR COALESCE(website, '') LIKE ?
+  )
+"#,
+        );
+    }
+
+    sql.push_str("ORDER BY scraped_at DESC, id ASC");
+
+    let mut query = sqlx::query_as::<_, BusinessResultRow>(&sql).bind(job_id);
+    if let Some(pattern) = filter {
+        query = query
+            .bind(pattern.clone())
+            .bind(pattern.clone())
+            .bind(pattern.clone())
+            .bind(pattern);
+    }
+
+    query
+        .fetch_all(pool)
+        .await
+        .map_err(|error| StageError::Storage(error.to_string()))
+}
+
+fn csv_row(row: &BusinessResultRow) -> String {
+    [
+        csv_field(Some(row.name.as_str())),
+        csv_field(row.phone.as_deref()),
+        csv_field(row.address.as_deref()),
+        csv_field(row.lat.map(|value| value.to_string()).as_deref()),
+        csv_field(row.lng.map(|value| value.to_string()).as_deref()),
+        csv_field(row.website.as_deref()),
+        csv_field(Some(row.source_url.as_str())),
+        csv_field(row.scraped_at.as_deref()),
+    ]
+    .join(",")
+}
+
+fn csv_field(value: Option<&str>) -> String {
+    let Some(value) = value else {
+        return String::new();
+    };
+
+    if value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r') {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn display_path(path: &PathBuf) -> String {
+    path.to_string_lossy().to_string()
 }
 
 fn business_sort_column(sort_by: &str) -> Result<&'static str, StageError> {

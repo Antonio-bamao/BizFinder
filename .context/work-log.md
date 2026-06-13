@@ -232,3 +232,10 @@
 - 结果：开发者可不启动前端即可确认街景 key 配置和兜底链接；未配置 Google key 时脚本正常输出缺配置状态，不阻塞主流程。
 - 验证：脚本测试先红后绿；`npm run check:street-view` 可输出巴塞罗那样例坐标的 Mapillary 兜底链接。
 - 下一步：开始 M5 CSV 导出。
+
+## 2026-06-13 20:12｜完成 M5 CSV 导出
+- 目标：完成 CSV 导出（UTF-8 带 BOM）。
+- 动作：按 TDD 为 m4_job_commands 增加 CSV 导出测试，覆盖 UTF-8 BOM、固定表头、筛选范围和 CSV 转义；新增 `export_business_results_csv` Tauri command，按 job_id 和当前筛选导出到本地 exports 目录；前端结果面板新增 `导出 CSV` 按钮，导出成功后显示路径。
+- 结果：当前任务结果可导出为 Excel 友好的 CSV；中文/西班牙文内容使用 UTF-8 BOM，空字段保留空列，逗号和引号正确转义。
+- 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands` 8 个测试通过；`npm test` 前端 15 个测试与脚本 4 个测试通过；`npm run build` 通过。
+- 下一步：继续 M5 任务历史列表 + 去重统计，或 Excel 导出。

@@ -8,6 +8,7 @@ import {
   buildGoogleStreetViewEmbedUrl,
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
+  getCsvExportMessage,
   getInitialSelectedBusinessId,
   getNextResultSort,
   getProgressPercent,
@@ -20,6 +21,7 @@ import {
   stageOutcomeLabel,
   taskStatusFromJobControl,
   type BusinessResultRow,
+  type CsvExportResult,
   type JobControlState,
   type JobProgressSnapshot,
   type ResultSortField,
@@ -91,6 +93,7 @@ export default function App() {
     useState<StreetViewStatus>("idle");
   const [streetViewMessage, setStreetViewMessage] = useState("");
   const [isResultLoading, setIsResultLoading] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const resultTableRef = useRef<HTMLDivElement | null>(null);
@@ -357,6 +360,27 @@ export default function App() {
     setResultSort((current) => getNextResultSort(current, sortBy));
   };
 
+  const exportCsv = async () => {
+    if (!activeJob) {
+      setMessage("缺少当前任务，无法导出");
+      return;
+    }
+
+    setIsExportingCsv(true);
+    setMessage("正在导出 CSV");
+    try {
+      const exported = await invoke<CsvExportResult>("export_business_results_csv", {
+        jobId: activeJob.job_id,
+        filter: resultFilter,
+      });
+      setMessage(getCsvExportMessage(exported));
+    } catch (error) {
+      setMessage(`CSV 导出失败：${stageErrorMessage(error)}`);
+    } finally {
+      setIsExportingCsv(false);
+    }
+  };
+
   return (
     <main className="app-shell">
       <section className="toolbar" aria-label="搜索条件">
@@ -589,7 +613,19 @@ export default function App() {
           <section className="panel result-panel">
             <div className="panel-heading">
               <h2>结果</h2>
-              {activeJob ? <span>{results.length} 条</span> : null}
+              {activeJob ? (
+                <div className="result-heading-actions">
+                  <span>{results.length} 条</span>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    disabled={isExportingCsv}
+                    onClick={exportCsv}
+                  >
+                    {isExportingCsv ? "导出中" : "导出 CSV"}
+                  </button>
+                </div>
+              ) : null}
             </div>
             <div className="result-tools">
               <label>

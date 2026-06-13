@@ -121,6 +121,20 @@ button:disabled {
   opacity: 0.66;
 }
 
+.secondary-button {
+  width: auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #c8d0dc;
+  color: #1f6feb;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #f3f7fc;
+}
+
 a {
   color: #1f6feb;
   text-decoration: none;
@@ -492,6 +506,12 @@ a:hover {
 
 .result-panel {
   min-width: 0;
+}
+
+.result-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .result-tools label {

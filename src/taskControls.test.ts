@@ -5,6 +5,7 @@ import {
   buildGoogleStreetViewEmbedUrl,
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
+  getCsvExportMessage,
   getInitialSelectedBusinessId,
   getProgressPercent,
   getPrimaryTaskAction,
@@ -302,5 +303,15 @@ test("street view URLs are built from encoded coordinates and key", () => {
   assert.equal(
     buildMapillaryFallbackUrl({ lat: 41.390205, lng: 2.154007 }),
     "https://www.mapillary.com/app/?lat=41.390205&lng=2.154007&z=17",
+  );
+});
+
+test("csv export message includes row count and output path", () => {
+  assert.equal(
+    getCsvExportMessage({
+      row_count: 2,
+      path: "C:\\Exports\\bizfinder-job-1.csv",
+    }),
+    "已导出 2 条结果：C:\\Exports\\bizfinder-job-1.csv",
   );
 });

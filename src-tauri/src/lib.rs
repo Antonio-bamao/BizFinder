@@ -7,8 +7,9 @@ pub mod paths;
 pub mod pipeline;
 
 use commands::{
-    get_job_progress, list_business_results, list_recent_stage_events, pause_collection_job,
-    resume_collection_job, run_startup_checks, start_collection_job, validate_search_input,
+    export_business_results_csv, get_job_progress, list_business_results, list_recent_stage_events,
+    pause_collection_job, resume_collection_job, run_startup_checks, start_collection_job,
+    validate_search_input,
 };
 
 pub fn run() {
@@ -23,6 +24,7 @@ pub fn run() {
             resume_collection_job,
             get_job_progress,
             list_business_results,
+            export_business_results_csv,
             list_recent_stage_events
         ])
         .run(tauri::generate_context!())

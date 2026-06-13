@@ -1,5 +1,5 @@
 use bizfinder_core::commands::{
-    get_job_progress_with_pool, list_business_results_with_pool,
+    export_business_results_csv_with_pool, get_job_progress_with_pool, list_business_results_with_pool,
     list_recent_stage_events_from_file, pause_collection_job_with_pool,
     resume_collection_job_with_pool, start_collection_job_with_pool,
 };
@@ -168,6 +168,48 @@ async fn business_results_filter_searches_name_phone_and_address() {
 
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].name, "Bravo Store");
+}
+
+#[tokio::test]
+async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
+    let pool = test_pool().await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+    insert_business(
+        &pool,
+        job.job_id,
+        "Alpha, 球衣店",
+        Some("+34600000001"),
+        Some("A \"Street\""),
+    )
+    .await;
+    insert_business(
+        &pool,
+        job.job_id,
+        "Bravo Store",
+        Some("+34600000002"),
+        Some("B Street"),
+    )
+    .await;
+
+    let exported = export_business_results_csv_with_pool(
+        &pool,
+        temp_dir.path(),
+        job.job_id,
+        Some("球衣".to_string()),
+    )
+    .await
+    .expect("export csv");
+    let bytes = std::fs::read(&exported.path).expect("read csv");
+    let content = String::from_utf8(bytes[3..].to_vec()).expect("utf8 csv");
+
+    assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+    assert!(exported.path.ends_with("bizfinder-job-1.csv"));
+    assert!(content.starts_with("name,phone,address,lat,lng,website,source_url,scraped_at\n"));
+    assert!(content.contains("\"Alpha, 球衣店\",+34600000001,\"A \"\"Street\"\"\",,,,"));
+    assert!(!content.contains("Bravo Store"));
 }
 
 #[test]

@@ -38,6 +38,11 @@ export type StageLogEvent = {
   error: string | null;
 };
 
+export type CsvExportResult = {
+  path: string;
+  row_count: number;
+};
+
 export type BusinessResultRow = {
   id: number;
   job_id: number;
@@ -207,6 +212,10 @@ export function getNextResultSort(
 
 export function getResultPhoneDisplay(row: BusinessResultRow): string {
   return row.phone?.trim() || "未采集";
+}
+
+export function getCsvExportMessage(result: CsvExportResult): string {
+  return `已导出 ${result.row_count} 条结果：${result.path}`;
 }
 
 export function getBusinessMapPoints(

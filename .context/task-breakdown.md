@@ -230,6 +230,7 @@
 - 输入：任务范围、筛选条件、businesses 查询结果。
 - 输出：UTF-8 BOM CSV 文件。
 - DoD（可自检的完成定义）：中文/西班牙文在 Excel 中正常显示；字段顺序符合设计；空字段保留空列。
+- 实现备注：已新增 `export_business_results_csv` Tauri command，按 job_id 和当前筛选条件导出到本地 `exports/bizfinder-job-{id}.csv`；文件以 UTF-8 BOM 开头，字段顺序为 `name,phone,address,lat,lng,website,source_url,scraped_at`，逗号/引号/换行按 CSV 规则转义；前端结果面板提供 `导出 CSV` 按钮并显示导出路径。
 - 明确不做：不生成 xlsx，不做云端上传。
 - 规模（S·M·L）：S
 
