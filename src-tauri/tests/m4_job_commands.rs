@@ -2,8 +2,8 @@ use bizfinder_core::commands::{
     export_business_results_csv_with_pool, export_business_results_xlsx_with_pool,
     get_job_progress_with_pool, list_business_results_with_pool, list_job_history_with_pool,
     list_recent_stage_events_from_file, pause_collection_job_with_pool,
-    resume_collection_job_with_pool, start_collection_job_with_pool,
-    start_collection_job_with_quota_client,
+    resume_collection_job_for_runner_with_pool, resume_collection_job_with_pool,
+    start_collection_job_with_pool, start_collection_job_with_quota_client,
 };
 use bizfinder_core::domain::SearchInput;
 use bizfinder_core::domain::StageError;
@@ -83,6 +83,33 @@ async fn resume_collection_job_keeps_last_cursor_for_resume() {
 
     assert_eq!(resumed.status, "running");
     assert_eq!(resumed.last_cursor.as_deref(), Some("place_index:2"));
+}
+
+#[tokio::test]
+async fn resume_collection_job_rebuilds_runner_input_and_quota_reservation() {
+    let pool = test_pool().await;
+    let quota = RecordingQuotaClient::default();
+    let (job, reservation) = start_collection_job_with_quota_client(&pool, search_input(), &quota)
+        .await
+        .expect("start with quota");
+    pause_collection_job_with_pool(&pool, job.job_id, Some(2))
+        .await
+        .expect("pause job");
+
+    let resumed = resume_collection_job_for_runner_with_pool(&pool, job.job_id, true)
+        .await
+        .expect("resume runner context");
+
+    assert_eq!(resumed.job.status, "running");
+    assert_eq!(resumed.input.region, "Barcelona");
+    assert_eq!(resumed.input.keyword, "camisetas de futbol");
+    assert_eq!(resumed.input.target_count, 25);
+    assert!(resumed.input.visible_browser);
+    assert_eq!(resumed.reservation.id, reservation.id);
+    assert_eq!(
+        resumed.reservation.reserved_count,
+        reservation.reserved_count
+    );
 }
 
 #[tokio::test]
@@ -450,6 +477,42 @@ impl QuotaClient for FailingQuotaClient {
         _target_count: u16,
     ) -> impl Future<Output = Result<QuotaReservation, StageError>> + Send {
         async { Err(StageError::CloudQuota("quota unavailable".to_string())) }
+    }
+
+    fn confirm(
+        &self,
+        _reservation_id: &str,
+        _place_index: usize,
+        _decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async { Ok(()) }
+    }
+
+    fn release(
+        &self,
+        _reservation_id: &str,
+        _place_index: usize,
+        _decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async { Ok(()) }
+    }
+}
+
+#[derive(Debug, Default)]
+struct RecordingQuotaClient;
+
+impl QuotaClient for RecordingQuotaClient {
+    fn reserve(
+        &self,
+        target_count: u16,
+    ) -> impl Future<Output = Result<QuotaReservation, StageError>> + Send {
+        async move {
+            Ok(QuotaReservation {
+                id: "reservation-for-resume".to_string(),
+                reserved_count: target_count,
+                remaining_balance: Some(42),
+            })
+        }
     }
 
     fn confirm(

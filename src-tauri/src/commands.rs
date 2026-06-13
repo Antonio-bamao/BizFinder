@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::db::{
-    create_job_with_pool, job_last_cursor_with_pool, resume_job_with_pool,
-    transition_job_status_with_pool,
+    attach_quota_reservation_with_pool, create_job_with_pool,
+    ensure_local_schema_upgrades_with_pool, job_last_cursor_with_pool, job_search_input_with_pool,
+    quota_reservation_for_job_with_pool, resume_job_with_pool, transition_job_status_with_pool,
 };
 use crate::domain::{JobStatus, SearchInput, StageError};
 use crate::environment::{run_startup_checks_with_probe, StartupReport, StdSystemProbe};
@@ -10,7 +11,7 @@ use crate::logging::StageEvent;
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
 use crate::pipeline::runner::{pipeline_stage_log_file, run_collection_job_with_quota_reservation};
-use crate::quota::{CloudQuotaClient, QuotaClient, QuotaReservation};
+use crate::quota::{CloudQuotaClient, QuotaClient, QuotaDecision, QuotaReservation};
 use rust_xlsxwriter::{Color, Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -71,6 +72,12 @@ pub struct CsvExportResult {
     pub row_count: usize,
 }
 
+pub struct RunnerResumeContext {
+    pub job: JobControlState,
+    pub input: SearchInput,
+    pub reservation: QuotaReservation,
+}
+
 #[tauri::command]
 pub fn validate_search_input(input: SearchInput) -> Result<SearchInput, StageError> {
     input.validate()?;
@@ -100,7 +107,17 @@ pub async fn start_collection_job_with_quota_client(
 ) -> Result<(JobControlState, QuotaReservation), StageError> {
     input.validate()?;
     let reservation = quota.reserve(input.target_count).await?;
-    let job = start_collection_job_with_pool(pool, input).await?;
+    let job = match start_collection_job_with_pool(pool, input).await {
+        Ok(job) => job,
+        Err(error) => {
+            release_entire_reservation(quota, &reservation).await.ok();
+            return Err(error);
+        }
+    };
+    if let Err(error) = attach_quota_reservation_with_pool(pool, job.job_id, &reservation).await {
+        release_entire_reservation(quota, &reservation).await.ok();
+        return Err(error);
+    }
     Ok((job, reservation))
 }
 
@@ -140,9 +157,22 @@ pub async fn pause_collection_job_with_pool(
 }
 
 #[tauri::command]
-pub async fn resume_collection_job(job_id: i64) -> Result<JobControlState, StageError> {
+pub async fn resume_collection_job(
+    job_id: i64,
+    visible_browser: Option<bool>,
+) -> Result<JobControlState, StageError> {
     let pool = open_local_pool().await?;
-    resume_collection_job_with_pool(&pool, job_id).await
+    let quota = CloudQuotaClient::from_env()?;
+    let resumed =
+        resume_collection_job_for_runner_with_pool(&pool, job_id, visible_browser.unwrap_or(false))
+            .await?;
+    spawn_collection_runner(
+        resumed.job.job_id,
+        resumed.input.clone(),
+        quota,
+        resumed.reservation.clone(),
+    );
+    Ok(resumed.job)
 }
 
 pub async fn resume_collection_job_with_pool(
@@ -151,6 +181,23 @@ pub async fn resume_collection_job_with_pool(
 ) -> Result<JobControlState, StageError> {
     resume_job_with_pool(pool, job_id).await?;
     job_control_state(pool, job_id, JobStatus::Running).await
+}
+
+pub async fn resume_collection_job_for_runner_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    visible_browser: bool,
+) -> Result<RunnerResumeContext, StageError> {
+    let input = job_search_input_with_pool(pool, job_id, visible_browser).await?;
+    let reservation = quota_reservation_for_job_with_pool(pool, job_id).await?;
+    resume_job_with_pool(pool, job_id).await?;
+    let job = job_control_state(pool, job_id, JobStatus::Running).await?;
+
+    Ok(RunnerResumeContext {
+        job,
+        input,
+        reservation,
+    })
 }
 
 #[tauri::command]
@@ -681,6 +728,19 @@ fn display_path(path: &PathBuf) -> String {
     path.to_string_lossy().to_string()
 }
 
+async fn release_entire_reservation(
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    for place_index in 0..usize::from(reservation.reserved_count) {
+        quota
+            .release(&reservation.id, place_index, QuotaDecision::StageFailed)
+            .await?;
+    }
+
+    Ok(())
+}
+
 fn business_sort_column(sort_by: &str) -> Result<&'static str, StageError> {
     match sort_by {
         "name" => Ok("name"),
@@ -734,6 +794,7 @@ async fn open_local_pool() -> Result<SqlitePool, StageError> {
         .execute(&pool)
         .await
         .map_err(|error| StageError::Storage(error.to_string()))?;
+    ensure_local_schema_upgrades_with_pool(&pool).await?;
 
     Ok(pool)
 }

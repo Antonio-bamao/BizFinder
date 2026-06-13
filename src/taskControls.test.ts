@@ -349,7 +349,7 @@ test("xlsx export message names the selected scope", () => {
   );
 });
 
-test("job history summary reports new and existing counts", () => {
+test("job history summary reports new and non-new counts", () => {
   const row: JobHistoryRow = {
     job_id: 7,
     region: "Barcelona",
@@ -365,5 +365,5 @@ test("job history summary reports new and existing counts", () => {
     updated_at: "2026-06-13T11:00:00Z",
   };
 
-  assert.equal(getJobHistorySummary(row), "新增 6 / 已存在 4 / 已处理 10");
+  assert.equal(getJobHistorySummary(row), "新增 6 / 未新增 4 / 已处理 10");
 });

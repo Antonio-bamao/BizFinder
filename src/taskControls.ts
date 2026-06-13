@@ -292,7 +292,7 @@ export function getXlsxExportMessage(
 }
 
 export function getJobHistorySummary(row: JobHistoryRow): string {
-  return `新增 ${row.new_count} / 已存在 ${row.existing_count} / 已处理 ${row.scraped_count}`;
+  return `新增 ${row.new_count} / 未新增 ${row.existing_count} / 已处理 ${row.scraped_count}`;
 }
 
 export function getBusinessMapPoints(

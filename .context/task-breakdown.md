@@ -250,7 +250,7 @@
 - 输入：jobs、businesses、upsert outcome 统计。
 - 输出：任务历史列表、去重统计、任务详情入口。
 - DoD（可自检的完成定义）：可查看历史任务状态；新增/更新/重复数量可区分；删除或隐藏任务需二次确认。
-- 实现备注：已新增 `list_job_history` Tauri command，按 `updated_at desc, id desc` 返回最近任务；新增数按当前任务 `businesses.job_id` 计数，已存在数按 `scraped_count - 新增数` 且下限为 0 统计，匹配 Duplicate/Ignore 去重口径；前端侧栏新增任务历史面板，显示新增/已存在/已处理统计，并可点击 `查看` 切换到历史任务详情。
+- 实现备注：已新增 `list_job_history` Tauri command，按 `updated_at desc, id desc` 返回最近任务；新增数按当前任务 `businesses.job_id` 计数，未新增数按 `scraped_count - 新增数` 且下限为 0 统计；前端侧栏新增任务历史面板，显示新增/未新增/已处理统计，并可点击 `查看` 切换到历史任务详情。
 - 明确不做：不做云端同步任务历史。
 - 规模（S·M·L）：M
 
@@ -261,6 +261,7 @@
 - 输出：采集前预占额度、成功落库确认扣除、失败/空电话释放预占、余额刷新。
 - DoD（可自检的完成定义）：离线或授权失败不可开始新任务；预占/确认/释放都有可测客户端接口；本地不作为权威余额；错误可归因到云端授权/额度。
 - 实现备注：已新增 `quota` 客户端契约，产品码固定为 `gmaps`；生产启动读取 `BIZFINDER_QUOTA_ENDPOINT` 与 `BIZFINDER_AUTH_TOKEN`，先调用云端预占，预占失败时不创建本地 job；采集 runner 使用同一个 reservation，`Inserted + 有电话` 调 `confirm`，重复、空电话或阶段失败调 `release`；额度阶段写入日志并在前端显示中文阶段名，云端错误归类为 `cloud_quota`。
+- 闭环备注：已补 M5.5 编排闭环；job 持久化 quota reservation，resume 会重建采集输入并重新启动 runner；runner 按 `last_cursor` 跳过已处理结果，循环前检查 paused 状态；任务级失败、滚动失败、少于预占数量和单条失败都会释放未结算额度；confirm 失败会写入本地 `quota_decisions` pending 记录用于后续补偿。
 - 明确不做：不在本客户端实现后端账号、支付、卡密表；不把采集数据上传云端。
 - 规模（S·M·L）：L
 

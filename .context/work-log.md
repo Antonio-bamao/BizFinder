@@ -243,7 +243,7 @@
 ## 2026-06-13 20:23｜完成 M5 任务历史与去重统计
 - 目标：完成任务历史列表 + 去重统计（新增 vs 已存在）。
 - 动作：按 TDD 为 m4_job_commands 增加任务历史统计测试；新增 `list_job_history` Tauri command，返回最近任务状态、目标数、已处理数、新增数、已存在数、游标和错误摘要；前端侧栏新增任务历史面板，展示新增/已存在/已处理统计，并提供 `查看` 入口切换到历史任务详情。
-- 结果：用户可在界面查看最近任务和每个任务的去重统计；统计口径为 `新增 = businesses.job_id 当前任务数量`，`已存在 = max(scraped_count - 新增, 0)`，与 Duplicate/Ignore 去重策略一致。
+- 结果：用户可在界面查看最近任务和每个任务的处理统计；统计口径为 `新增 = businesses.job_id 当前任务数量`，`未新增 = max(scraped_count - 新增, 0)`，避免把空电话/释放等处理结果误标为“已存在”。
 - 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands` 9 个测试通过；`npm test` 前端 16 个测试与脚本 4 个测试通过；`npm run build` 通过。
 - 下一步：继续 M5 Excel 导出，或云端授权/额度客户端集成。
 
@@ -260,3 +260,10 @@
 - 结果：离线或缺少 `BIZFINDER_QUOTA_ENDPOINT` / `BIZFINDER_AUTH_TOKEN` 时不可开始新任务；本地只保存采集结果和进度，不做云端账本；扣费由云端 reservation/confirm/release 接口决定。
 - 验证：新增 Rust 目标测试先红后绿；`npm test` 前端 19 个测试与脚本 4 个测试通过。
 - 下一步：进入 M6 测试验收 + 打包，或补后端真实环境联调说明。
+
+## 2026-06-13 21:42｜完成 M5.5 任务编排闭环
+- 目标：在进入 M6 前修复 M1-M5 模块串联风险，确保暂停/继续、断点续抓和额度释放不是孤立模块。
+- 动作：按审计结论补 TDD 测试；job 表持久化 `quota_reservation_id` / `quota_reserved_count`；新增 `quota_decisions` 表记录 confirm pending；resume 命令从 job 重建 `SearchInput` 和 reservation 并重新 spawn runner；runner 使用 `places_after_last_cursor` 跳过已处理结果，循环前检查 paused 状态；任务级失败、滚动失败、少于预占数量和单条失败释放未结算额度；预占后本地启动失败会尽力释放整笔 reservation。
+- 结果：暂停会让 runner 在下一条前干净退出且不标 done；继续会真正重启 runner 并沿用原 reservation；confirm 失败不会静默丢失，会留下 pending 补偿记录；额度预占挂住风险收敛。
+- 验证：新增 runner/command 编排测试先红后绿；`cargo test --manifest-path .\src-tauri\Cargo.toml` 全套通过；`npm test` 前端 19 个测试与脚本 4 个测试通过。
+- 下一步：进入 M6 测试验收 + 打包。

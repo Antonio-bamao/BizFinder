@@ -174,6 +174,7 @@ export default function App() {
       try {
         const resumed = await invoke<JobControlState>("resume_collection_job", {
           jobId: activeJob.job_id,
+          visibleBrowser: lastInput?.visible_browser ?? draft.visibleBrowser,
         });
         setActiveJob(resumed);
         setStatus(taskStatusFromJobControl(resumed));

@@ -5,7 +5,9 @@ use bizfinder_core::db::create_job_with_pool;
 use bizfinder_core::domain::{Business, PlaceRef, SearchInput, StageError};
 use bizfinder_core::pipeline::runner::{
     run_collection_job_with_persistent_pipeline, run_collection_job_with_pipeline,
-    run_collection_job_with_pipeline_and_quota, CollectionPipeline, PersistentCollectionPipeline,
+    run_collection_job_with_pipeline_and_quota,
+    run_collection_job_with_pipeline_and_quota_reservation, CollectionPipeline,
+    PersistentCollectionPipeline,
 };
 use bizfinder_core::quota::{QuotaClient, QuotaDecision, QuotaReservation};
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
@@ -168,8 +170,146 @@ async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
     assert!(matches!(error, StageError::Timeout(_)));
     assert_eq!(
         quota.events(),
-        ["reserve:2", "release:reservation-1:0:stage_failed"]
+        [
+            "reserve:2",
+            "release:reservation-1:0:stage_failed",
+            "release:reservation-1:1:stage_failed"
+        ]
     );
+}
+
+#[tokio::test]
+async fn collection_runner_releases_unprocessed_quota_when_scroll_fails() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::scroll_failure();
+    let quota = RecordingQuotaClient::default();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("runner fails");
+
+    assert!(matches!(error, StageError::SelectorMissing(_)));
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "release:reservation-1:0:stage_failed",
+            "release:reservation-1:1:stage_failed"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn collection_runner_stops_when_job_is_paused_between_places() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::mixed_phone_results();
+    let quota = RecordingQuotaClient::pauses_after_confirm(pool.clone(), job_id);
+
+    run_collection_job_with_pipeline_and_quota(&pool, &log_file, job_id, &input, &pipeline, &quota)
+        .await
+        .expect("paused runner exits cleanly");
+
+    let row: (String, i64, Option<String>) =
+        sqlx::query_as("SELECT status, scraped_count, last_cursor FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "paused");
+    assert_eq!(row.1, 1);
+    assert_eq!(row.2.as_deref(), Some("place_index:0"));
+    assert_eq!(
+        quota.events(),
+        ["reserve:2", "confirm:reservation-1:0:confirmed_phone"]
+    );
+}
+
+#[tokio::test]
+async fn collection_runner_skips_places_before_last_cursor_on_resume() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    sqlx::query("UPDATE jobs SET last_cursor = ? WHERE id = ?")
+        .bind("place_index:0")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("set cursor");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::mixed_phone_results();
+    let quota = RecordingQuotaClient::default();
+    let reservation = QuotaReservation {
+        id: "reservation-1".to_string(),
+        reserved_count: input.target_count,
+        remaining_balance: Some(98),
+    };
+
+    run_collection_job_with_pipeline_and_quota_reservation(
+        &pool,
+        &log_file,
+        job_id,
+        &input,
+        &pipeline,
+        &quota,
+        &reservation,
+    )
+    .await
+    .expect("resume runner");
+
+    assert_eq!(
+        quota.events(),
+        ["release:reservation-1:1:duplicate_or_empty_phone"]
+    );
+    let business_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM businesses WHERE job_id = ?")
+        .bind(job_id)
+        .fetch_one(&pool)
+        .await
+        .expect("business count");
+    assert_eq!(business_count.0, 1);
+}
+
+#[tokio::test]
+async fn collection_runner_records_pending_confirm_when_confirm_fails() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::one_phone_result();
+    let quota = RecordingQuotaClient::fails_confirm();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("confirm fails");
+
+    assert!(matches!(error, StageError::CloudQuota(_)));
+    let decision: (String, String, Option<String>) = sqlx::query_as(
+        "SELECT decision, status, error FROM quota_decisions WHERE job_id = ? AND place_index = 0",
+    )
+    .bind(job_id)
+    .fetch_one(&pool)
+    .await
+    .expect("quota decision");
+    assert_eq!(decision.0, "confirmed_phone");
+    assert_eq!(decision.1, "pending");
+    assert!(decision
+        .2
+        .as_deref()
+        .unwrap_or_default()
+        .contains("confirm failed"));
 }
 
 #[tokio::test]
@@ -213,6 +353,7 @@ struct FakePipeline {
     fail_scroll: bool,
     fail_open_index: Option<usize>,
     with_phone: bool,
+    one_place: bool,
 }
 
 impl FakePipeline {
@@ -221,6 +362,7 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: None,
             with_phone: false,
+            one_place: false,
         }
     }
 
@@ -229,6 +371,7 @@ impl FakePipeline {
             fail_scroll: true,
             fail_open_index: None,
             with_phone: false,
+            one_place: false,
         }
     }
 
@@ -237,6 +380,7 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: None,
             with_phone: true,
+            one_place: false,
         }
     }
 
@@ -245,6 +389,16 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: Some(0),
             with_phone: true,
+            one_place: false,
+        }
+    }
+
+    fn one_phone_result() -> Self {
+        Self {
+            fail_scroll: false,
+            fail_open_index: None,
+            with_phone: true,
+            one_place: true,
         }
     }
 }
@@ -270,9 +424,12 @@ impl CollectionPipeline for FakePipeline {
         _target_count: usize,
     ) -> impl Future<Output = Result<Vec<PlaceRef>, StageError>> + Send {
         let fail_scroll = self.fail_scroll;
+        let one_place = self.one_place;
         async move {
             if fail_scroll {
                 Err(StageError::SelectorMissing("results feed".to_string()))
+            } else if one_place {
+                Ok(vec![place(0)])
             } else {
                 Ok(vec![place(0), place(1)])
             }
@@ -313,9 +470,27 @@ impl CollectionPipeline for FakePipeline {
 #[derive(Debug, Default)]
 struct RecordingQuotaClient {
     events: Arc<Mutex<Vec<String>>>,
+    pause_after_confirm: Option<(SqlitePool, i64)>,
+    fail_confirm: bool,
 }
 
 impl RecordingQuotaClient {
+    fn pauses_after_confirm(pool: SqlitePool, job_id: i64) -> Self {
+        Self {
+            events: Arc::default(),
+            pause_after_confirm: Some((pool, job_id)),
+            fail_confirm: false,
+        }
+    }
+
+    fn fails_confirm() -> Self {
+        Self {
+            events: Arc::default(),
+            pause_after_confirm: None,
+            fail_confirm: true,
+        }
+    }
+
     fn events(&self) -> Vec<String> {
         self.events.lock().expect("events").clone()
     }
@@ -348,11 +523,23 @@ impl QuotaClient for RecordingQuotaClient {
     ) -> impl Future<Output = Result<(), StageError>> + Send {
         let events = self.events.clone();
         let reservation_id = reservation_id.to_string();
+        let pause_after_confirm = self.pause_after_confirm.clone();
+        let fail_confirm = self.fail_confirm;
         async move {
             events.lock().expect("events").push(format!(
                 "confirm:{reservation_id}:{place_index}:{}",
                 decision.as_str()
             ));
+            if fail_confirm {
+                return Err(StageError::CloudQuota("confirm failed".to_string()));
+            }
+            if let Some((pool, job_id)) = pause_after_confirm {
+                sqlx::query("UPDATE jobs SET status = 'paused' WHERE id = ?")
+                    .bind(job_id)
+                    .execute(&pool)
+                    .await
+                    .expect("pause job");
+            }
             Ok(())
         }
     }
@@ -502,6 +689,16 @@ async fn test_pool() -> SqlitePool {
         .expect("run schema");
 
     pool
+}
+
+async fn running_job(pool: &SqlitePool, input: &SearchInput) -> i64 {
+    let job_id = create_job_with_pool(pool, input).await.expect("create job");
+    sqlx::query("UPDATE jobs SET status = 'running' WHERE id = ?")
+        .bind(job_id)
+        .execute(pool)
+        .await
+        .expect("start job");
+    job_id
 }
 
 fn search_input() -> SearchInput {

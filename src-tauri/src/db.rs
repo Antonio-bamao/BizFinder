@@ -1,6 +1,7 @@
 use crate::domain::{Business, JobStatus, SearchInput, StageError, UpsertOutcome};
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
+use crate::quota::QuotaReservation;
 use chrono::Utc;
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -32,6 +33,87 @@ INSERT INTO jobs (
     .map_err(|error| StageError::Storage(error.to_string()))?;
 
     Ok(result.last_insert_rowid())
+}
+
+pub async fn attach_quota_reservation_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    let now = Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+UPDATE jobs
+SET quota_reservation_id = ?,
+    quota_reserved_count = ?,
+    updated_at = ?
+WHERE id = ?
+"#,
+    )
+    .bind(&reservation.id)
+    .bind(i64::from(reservation.reserved_count))
+    .bind(now)
+    .bind(job_id)
+    .execute(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    Ok(())
+}
+
+pub async fn quota_reservation_for_job_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+) -> Result<QuotaReservation, StageError> {
+    let row: (Option<String>, Option<i64>) =
+        sqlx::query_as("SELECT quota_reservation_id, quota_reserved_count FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(pool)
+            .await
+            .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    let id = row
+        .0
+        .ok_or_else(|| StageError::CloudQuota("job has no cloud quota reservation".to_string()))?;
+    let reserved_count = row.1.unwrap_or_default();
+    if reserved_count <= 0 || reserved_count > i64::from(u16::MAX) {
+        return Err(StageError::CloudQuota(format!(
+            "invalid quota reserved count for job {job_id}: {reserved_count}"
+        )));
+    }
+
+    Ok(QuotaReservation {
+        id,
+        reserved_count: reserved_count as u16,
+        remaining_balance: None,
+    })
+}
+
+pub async fn job_search_input_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    visible_browser: bool,
+) -> Result<SearchInput, StageError> {
+    let row: (String, String, i64) =
+        sqlx::query_as("SELECT region, keyword, target_count FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(pool)
+            .await
+            .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    if row.2 <= 0 || row.2 > i64::from(u16::MAX) {
+        return Err(StageError::Storage(format!(
+            "invalid target_count for job {job_id}: {}",
+            row.2
+        )));
+    }
+
+    Ok(SearchInput {
+        region: row.0,
+        keyword: row.1,
+        target_count: row.2 as u16,
+        visible_browser,
+    })
 }
 
 pub async fn job_status_with_pool(pool: &SqlitePool, job_id: i64) -> Result<JobStatus, StageError> {
@@ -161,8 +243,33 @@ pub async fn upsert_business(
         .execute(&pool)
         .await
         .map_err(|error| StageError::Storage(error.to_string()))?;
+    ensure_local_schema_upgrades_with_pool(&pool).await?;
 
     upsert_business_with_pool(&pool, job_id, business).await
+}
+
+pub async fn ensure_local_schema_upgrades_with_pool(pool: &SqlitePool) -> Result<(), StageError> {
+    ignore_duplicate_column(
+        sqlx::query("ALTER TABLE jobs ADD COLUMN quota_reservation_id TEXT")
+            .execute(pool)
+            .await,
+    )?;
+    ignore_duplicate_column(
+        sqlx::query("ALTER TABLE jobs ADD COLUMN quota_reserved_count INTEGER DEFAULT 0")
+            .execute(pool)
+            .await,
+    )?;
+    Ok(())
+}
+
+fn ignore_duplicate_column(
+    result: Result<sqlx::sqlite::SqliteQueryResult, sqlx::Error>,
+) -> Result<(), StageError> {
+    match result {
+        Ok(_) => Ok(()),
+        Err(error) if error.to_string().contains("duplicate column name") => Ok(()),
+        Err(error) => Err(StageError::Storage(error.to_string())),
+    }
 }
 
 pub async fn upsert_business_with_pool(
