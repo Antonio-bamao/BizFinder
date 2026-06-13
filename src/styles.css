@@ -200,7 +200,7 @@ a:hover {
 
 .side-panel {
   display: grid;
-  grid-template-rows: auto auto auto minmax(180px, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(160px, 0.7fr) auto auto;
   gap: 16px;
   padding: 16px 16px 16px 0;
   border-left: 1px solid #dbe1ea;
@@ -281,6 +281,15 @@ a:hover {
   color: #147d64;
   font-size: 13px;
   font-weight: 800;
+}
+
+.panel-heading span[data-street-view-status="missing_key"],
+.panel-heading span[data-street-view-status="unavailable"] {
+  color: #9a6700;
+}
+
+.panel-heading span[data-street-view-status="error"] {
+  color: #c93c37;
 }
 
 .progress-track {
@@ -430,6 +439,46 @@ a:hover {
   margin-top: 3px;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.street-view-panel {
+  min-width: 0;
+}
+
+.street-view-panel iframe {
+  width: 100%;
+  height: 220px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  background: #eef3f8;
+}
+
+.street-view-empty {
+  display: grid;
+  gap: 8px;
+  min-height: 128px;
+  align-content: center;
+  padding: 14px;
+  border: 1px dashed #c8d0dc;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.street-view-empty strong {
+  color: #172033;
+  overflow-wrap: anywhere;
+}
+
+.street-view-empty p {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.street-view-empty a {
+  width: fit-content;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .empty-state {

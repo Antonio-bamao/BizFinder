@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildSearchInput,
+  buildGoogleStreetViewEmbedUrl,
+  buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getInitialSelectedBusinessId,
   getProgressPercent,
   getPrimaryTaskAction,
   stageOutcomeLabel,
   getSelectedRowScrollTop,
+  getStreetViewApiKey,
+  getStreetViewTarget,
   getTaskStatusLabel,
   getNextResultSort,
   getResultPhoneDisplay,
@@ -248,5 +252,55 @@ test("selected row scroll target keeps visible rows stable and centers hidden ro
       { offsetTop: 20, offsetHeight: 40 },
     ),
     0,
+  );
+});
+
+test("street view target requires a selected point with coordinates", () => {
+  assert.equal(getStreetViewTarget(null), null);
+  assert.deepEqual(
+    getStreetViewTarget({
+      id: 1,
+      name: "Alpha Shop",
+      address: "Barcelona",
+      lat: 41.390205,
+      lng: 2.154007,
+    }),
+    {
+      name: "Alpha Shop",
+      lat: 41.390205,
+      lng: 2.154007,
+    },
+  );
+});
+
+test("street view api key accepts embed-specific key first", () => {
+  assert.equal(
+    getStreetViewApiKey({
+      VITE_GOOGLE_MAPS_API_KEY: "general-key",
+      VITE_GOOGLE_MAPS_EMBED_API_KEY: "embed-key",
+    }),
+    "embed-key",
+  );
+  assert.equal(
+    getStreetViewApiKey({
+      VITE_GOOGLE_MAPS_API_KEY: " general-key ",
+    }),
+    "general-key",
+  );
+  assert.equal(getStreetViewApiKey({}), null);
+});
+
+test("street view URLs are built from encoded coordinates and key", () => {
+  assert.equal(
+    buildGoogleStreetViewEmbedUrl({
+      apiKey: "abc 123",
+      lat: 41.390205,
+      lng: 2.154007,
+    }),
+    "https://www.google.com/maps/embed/v1/streetview?key=abc+123&location=41.390205%2C2.154007&fov=80&pitch=0",
+  );
+  assert.equal(
+    buildMapillaryFallbackUrl({ lat: 41.390205, lng: 2.154007 }),
+    "https://www.mapillary.com/app/?lat=41.390205&lng=2.154007&z=17",
   );
 });

@@ -218,6 +218,7 @@
 - 输入：商家坐标、Google Maps Embed API Key 配置、Mapillary/Panoramax 兜底配置。
 - 输出：可嵌入实景视图；无可用街景时给出明确空状态。
 - DoD（可自检的完成定义）：先用免费 `getPanorama()` 探测街景可用性；Embed 配置缺失时不影响主流程；Mapillary/Panoramax 兜底只作为可选路径。
+- 实现备注：已新增前端实景面板；选中有坐标商家后读取 `VITE_GOOGLE_MAPS_EMBED_API_KEY` 或 `VITE_GOOGLE_MAPS_API_KEY`，有 key 时动态加载 Google Maps JS 并用 `StreetViewService.getPanorama()` 探测，探测成功才渲染 Google Street View Embed；缺 key、无街景或脚本失败时显示明确状态，并提供 Mapillary 附近影像兜底链接。
 - 明确不做：不使用付费 Dynamic/Static Street View，不把街景作为采集必需条件。
 - 规模（S·M·L）：S
 

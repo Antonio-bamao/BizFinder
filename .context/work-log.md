@@ -218,3 +218,10 @@
 - 结果：M4 地图卡已完成；无坐标/无效坐标商家会被过滤，不影响表格；OSM marker 与结果表格已能双向联动。
 - 验证：新增 taskControls 测试先红后绿；`npm test` 11 个测试通过；`npm run build` 通过；Browser 桌面和 390px 移动视口均确认 Leaflet 容器与 OSM tiles 加载，控制台无 error/warning，无横向溢出。
 - 下一步：按看板继续 M4 街景/实景查看，或进入 M5 CSV/Excel 导出。
+
+## 2026-06-13 19:56｜完成 M4 街景/实景查看
+- 目标：完成街景/实景查看（Google 街景 Embed + getPanorama 探测，Mapillary 兜底）。
+- 动作：按 TDD 为街景目标、Google API key 选择、Street View Embed URL 和 Mapillary fallback URL 增加 helper 测试；新增实景面板，选中有坐标商家后先用 Google Maps JS `StreetViewService.getPanorama()` 探测，成功后渲染 Street View Embed；缺 key、无街景或脚本失败时展示明确状态和 Mapillary 附近影像入口；补 Vite env 类型声明。
+- 结果：第 26 行已完成为可选增强能力；Google Embed 配置缺失不会影响采集、表格或地图主流程；Mapillary 作为外部兜底路径保留。
+- 验证：新增 taskControls 测试先红后绿；`npm test` 14 个测试通过；`npm run build` 通过。
+- 下一步：按看板进入 M5 CSV 导出，或继续补 Excel 导出与任务历史。

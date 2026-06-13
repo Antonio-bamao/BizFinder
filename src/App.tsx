@@ -5,6 +5,8 @@ import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   buildSearchInput,
+  buildGoogleStreetViewEmbedUrl,
+  buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getInitialSelectedBusinessId,
   getNextResultSort,
@@ -12,6 +14,8 @@ import {
   getPrimaryTaskAction,
   getResultPhoneDisplay,
   getSelectedRowScrollTop,
+  getStreetViewApiKey,
+  getStreetViewTarget,
   getTaskStatusLabel,
   stageOutcomeLabel,
   taskStatusFromJobControl,
@@ -27,6 +31,14 @@ import {
 } from "./taskControls";
 
 const defaultMapCenter: [number, number] = [41.3874, 2.1686];
+
+type StreetViewStatus =
+  | "idle"
+  | "missing_key"
+  | "checking"
+  | "available"
+  | "unavailable"
+  | "error";
 
 const pipelineStages = [
   "构造检索",
@@ -75,6 +87,9 @@ export default function App() {
   const [selectedBusinessId, setSelectedBusinessId] = useState<number | null>(
     null,
   );
+  const [streetViewStatus, setStreetViewStatus] =
+    useState<StreetViewStatus>("idle");
+  const [streetViewMessage, setStreetViewMessage] = useState("");
   const [isResultLoading, setIsResultLoading] = useState(false);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,6 +99,30 @@ export default function App() {
   const mapPoints = useMemo(() => getBusinessMapPoints(results), [results]);
   const selectedMapPoint =
     mapPoints.find((point) => point.id === selectedBusinessId) ?? null;
+  const streetViewTarget = useMemo(
+    () => getStreetViewTarget(selectedMapPoint),
+    [selectedMapPoint],
+  );
+  const streetViewApiKey = useMemo(
+    () =>
+      getStreetViewApiKey({
+        VITE_GOOGLE_MAPS_API_KEY: import.meta.env.VITE_GOOGLE_MAPS_API_KEY,
+        VITE_GOOGLE_MAPS_EMBED_API_KEY:
+          import.meta.env.VITE_GOOGLE_MAPS_EMBED_API_KEY,
+      }),
+    [],
+  );
+  const streetViewEmbedUrl =
+    streetViewTarget && streetViewApiKey && streetViewStatus === "available"
+      ? buildGoogleStreetViewEmbedUrl({
+          apiKey: streetViewApiKey,
+          lat: streetViewTarget.lat,
+          lng: streetViewTarget.lng,
+        })
+      : null;
+  const mapillaryFallbackUrl = streetViewTarget
+    ? buildMapillaryFallbackUrl(streetViewTarget)
+    : null;
 
   const updateDraft = <Key extends keyof SearchFormDraft>(
     key: Key,
@@ -269,6 +308,50 @@ export default function App() {
 
     container.scrollTop = getSelectedRowScrollTop(container, row);
   }, [selectedBusinessId]);
+
+  useEffect(() => {
+    if (!streetViewTarget) {
+      setStreetViewStatus("idle");
+      setStreetViewMessage("选择有坐标的商家后查看实景");
+      return;
+    }
+
+    if (!streetViewApiKey) {
+      setStreetViewStatus("missing_key");
+      setStreetViewMessage("未配置 Google Maps API Key，主流程不受影响");
+      return;
+    }
+
+    let cancelled = false;
+    setStreetViewStatus("checking");
+    setStreetViewMessage("正在探测 Google 街景");
+
+    probeGoogleStreetView(streetViewTarget, streetViewApiKey)
+      .then((available) => {
+        if (cancelled) {
+          return;
+        }
+
+        setStreetViewStatus(available ? "available" : "unavailable");
+        setStreetViewMessage(
+          available ? "Google 街景可用" : "附近未发现可用 Google 街景",
+        );
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+
+        setStreetViewStatus("error");
+        setStreetViewMessage(
+          error instanceof Error ? error.message : "街景探测失败",
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [streetViewApiKey, streetViewTarget]);
 
   const updateResultSort = (sortBy: ResultSortField) => {
     setResultSort((current) => getNextResultSort(current, sortBy));
@@ -471,6 +554,38 @@ export default function App() {
               <div className="compact-empty">等待阶段日志</div>
             )}
           </section>
+          <section className="panel street-view-panel">
+            <div className="panel-heading">
+              <h2>实景</h2>
+              {streetViewTarget ? (
+                <span data-street-view-status={streetViewStatus}>
+                  {streetViewStatusLabel(streetViewStatus)}
+                </span>
+              ) : null}
+            </div>
+            {streetViewEmbedUrl ? (
+              <iframe
+                title={`${streetViewTarget?.name ?? "商家"} Google 街景`}
+                src={streetViewEmbedUrl}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+              />
+            ) : (
+              <div className="street-view-empty">
+                <strong>{streetViewTarget?.name ?? "未选择商家"}</strong>
+                <p>{streetViewMessage || "选择有坐标的商家后查看实景"}</p>
+                {mapillaryFallbackUrl ? (
+                  <a
+                    href={mapillaryFallbackUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    打开 Mapillary 附近影像
+                  </a>
+                ) : null}
+              </div>
+            )}
+          </section>
           <section className="panel result-panel">
             <div className="panel-heading">
               <h2>结果</h2>
@@ -631,4 +746,102 @@ function businessMarkerIcon(selected: boolean) {
     iconAnchor: selected ? [11, 11] : [8, 8],
     popupAnchor: [0, -10],
   });
+}
+
+function streetViewStatusLabel(status: StreetViewStatus) {
+  switch (status) {
+    case "checking":
+      return "探测中";
+    case "available":
+      return "可用";
+    case "unavailable":
+      return "无街景";
+    case "missing_key":
+      return "缺配置";
+    case "error":
+      return "失败";
+    case "idle":
+      return "待选择";
+  }
+}
+
+type GoogleMapsNamespace = {
+  maps?: {
+    StreetViewService: new () => {
+      getPanorama(
+        request: {
+          location: { lat: number; lng: number };
+          radius: number;
+          source?: unknown;
+        },
+        callback: (data: unknown, status: string) => void,
+      ): void;
+    };
+    StreetViewSource?: {
+      OUTDOOR: unknown;
+    };
+    StreetViewStatus?: {
+      OK: string;
+    };
+  };
+};
+
+type GoogleMapsWindow = Window & {
+  google?: GoogleMapsNamespace;
+};
+
+let googleMapsScriptPromise: Promise<void> | null = null;
+
+function probeGoogleStreetView(
+  target: { lat: number; lng: number },
+  apiKey: string,
+): Promise<boolean> {
+  return loadGoogleMapsScript(apiKey).then(
+    () =>
+      new Promise((resolve, reject) => {
+        const maps = (window as GoogleMapsWindow).google?.maps;
+
+        if (!maps?.StreetViewService) {
+          reject(new Error("Google Maps 街景服务不可用"));
+          return;
+        }
+
+        const service = new maps.StreetViewService();
+        service.getPanorama(
+          {
+            location: { lat: target.lat, lng: target.lng },
+            radius: 50,
+            source: maps.StreetViewSource?.OUTDOOR,
+          },
+          (_data, status) => {
+            resolve(status === (maps.StreetViewStatus?.OK ?? "OK"));
+          },
+        );
+      }),
+  );
+}
+
+function loadGoogleMapsScript(apiKey: string): Promise<void> {
+  const maps = (window as GoogleMapsWindow).google?.maps;
+  if (maps?.StreetViewService) {
+    return Promise.resolve();
+  }
+
+  if (googleMapsScriptPromise) {
+    return googleMapsScriptPromise;
+  }
+
+  googleMapsScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    const params = new URLSearchParams({ key: apiKey });
+
+    script.src = `https://maps.googleapis.com/maps/api/js?${params.toString()}`;
+    script.async = true;
+    script.dataset.bizfinderGoogleMaps = "true";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("Google Maps 脚本加载失败"));
+    document.head.appendChild(script);
+  });
+
+  return googleMapsScriptPromise;
 }

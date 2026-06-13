@@ -59,6 +59,28 @@ export type BusinessMapPoint = {
   lng: number;
 };
 
+export type StreetViewTarget = {
+  name: string;
+  lat: number;
+  lng: number;
+};
+
+export type StreetViewEnv = {
+  VITE_GOOGLE_MAPS_API_KEY?: string;
+  VITE_GOOGLE_MAPS_EMBED_API_KEY?: string;
+};
+
+export type StreetViewUrlInput = {
+  apiKey: string;
+  lat: number;
+  lng: number;
+};
+
+export type CoordinateInput = {
+  lat: number;
+  lng: number;
+};
+
 export type ScrollContainerMetrics = {
   scrollTop: number;
   clientHeight: number;
@@ -241,4 +263,51 @@ export function getSelectedRowScrollTop(
     0,
     rowTop - Math.round((container.clientHeight - row.offsetHeight) / 2),
   );
+}
+
+export function getStreetViewTarget(
+  point: BusinessMapPoint | null,
+): StreetViewTarget | null {
+  if (!point) {
+    return null;
+  }
+
+  return {
+    name: point.name,
+    lat: point.lat,
+    lng: point.lng,
+  };
+}
+
+export function getStreetViewApiKey(env: StreetViewEnv): string | null {
+  const key =
+    env.VITE_GOOGLE_MAPS_EMBED_API_KEY?.trim() ||
+    env.VITE_GOOGLE_MAPS_API_KEY?.trim();
+
+  return key || null;
+}
+
+export function buildGoogleStreetViewEmbedUrl({
+  apiKey,
+  lat,
+  lng,
+}: StreetViewUrlInput): string {
+  const params = new URLSearchParams({
+    key: apiKey,
+    location: `${lat},${lng}`,
+    fov: "80",
+    pitch: "0",
+  });
+
+  return `https://www.google.com/maps/embed/v1/streetview?${params.toString()}`;
+}
+
+export function buildMapillaryFallbackUrl({ lat, lng }: CoordinateInput): string {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lng: String(lng),
+    z: "17",
+  });
+
+  return `https://www.mapillary.com/app/?${params.toString()}`;
 }
