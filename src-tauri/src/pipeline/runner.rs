@@ -6,8 +6,19 @@ use sqlx::SqlitePool;
 
 use crate::db::{transition_job_status_with_pool, upsert_business_with_pool};
 use crate::domain::{Business, JobStatus, PlaceRef, SearchInput, StageError};
+use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
 use crate::logging::{append_stage_event, StageEvent, StageOutcome};
 use crate::paths::AppPaths;
+use crate::pipeline::browser::{
+    BrowserDiagnosticsConfig, BrowserLaunchOptions, ChromiumoxideMapsSession,
+};
+use crate::pipeline::detail::{
+    extract_detail_with_driver, open_detail_with_driver, ChromiumoxideDetailPanelDriver,
+    OpenDetailOptions,
+};
+use crate::pipeline::results::{
+    scroll_results_with_driver, ChromiumoxideResultListDriver, ScrollResultsOptions,
+};
 use crate::pipeline::resume::place_cursor;
 use crate::pipeline::{
     build_search_url, extract_detail, load_page, load_page_visible, open_detail, scroll_results,
@@ -38,8 +49,57 @@ pub trait CollectionPipeline {
     ) -> impl Future<Output = Result<Business, StageError>> + Send;
 }
 
+pub trait PersistentCollectionPipeline {
+    type Session: Send;
+
+    fn build_search_url(
+        &self,
+        input: &SearchInput,
+    ) -> impl Future<Output = Result<String, StageError>> + Send;
+
+    fn open_session(
+        &self,
+        url: &str,
+        visible: bool,
+    ) -> impl Future<Output = Result<Self::Session, StageError>> + Send;
+
+    fn scroll_results(
+        &self,
+        session: &Self::Session,
+        target_count: usize,
+    ) -> impl Future<Output = Result<Vec<PlaceRef>, StageError>> + Send;
+
+    fn open_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<(), StageError>> + Send;
+
+    fn extract_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<Business, StageError>> + Send;
+
+    fn close_session(
+        &self,
+        session: Self::Session,
+    ) -> impl Future<Output = Result<(), StageError>> + Send;
+}
+
 #[derive(Debug, Clone, Copy, Default)]
 pub struct DefaultCollectionPipeline;
+
+#[derive(Debug, Clone)]
+pub struct DefaultPersistentCollectionPipeline {
+    options: BrowserLaunchOptions,
+}
+
+impl DefaultPersistentCollectionPipeline {
+    pub fn new(options: BrowserLaunchOptions) -> Self {
+        Self { options }
+    }
+}
 
 impl CollectionPipeline for DefaultCollectionPipeline {
     fn build_search_url(
@@ -87,14 +147,94 @@ impl CollectionPipeline for DefaultCollectionPipeline {
     }
 }
 
+impl PersistentCollectionPipeline for DefaultPersistentCollectionPipeline {
+    type Session = ChromiumoxideMapsSession;
+
+    fn build_search_url(
+        &self,
+        input: &SearchInput,
+    ) -> impl Future<Output = Result<String, StageError>> + Send {
+        let region = input.region.clone();
+        let keyword = input.keyword.clone();
+        async move { build_search_url(&region, &keyword).await }
+    }
+
+    fn open_session(
+        &self,
+        url: &str,
+        visible: bool,
+    ) -> impl Future<Output = Result<Self::Session, StageError>> + Send {
+        let mut options = self.options.clone();
+        options.visible = visible;
+        let url = url.to_string();
+        async move { ChromiumoxideMapsSession::open(options, &url).await }
+    }
+
+    fn scroll_results(
+        &self,
+        session: &Self::Session,
+        target_count: usize,
+    ) -> impl Future<Output = Result<Vec<PlaceRef>, StageError>> + Send {
+        let driver = ChromiumoxideResultListDriver::new(session.page());
+        async move {
+            scroll_results_with_driver(
+                &driver,
+                ScrollResultsOptions {
+                    target_count,
+                    max_stable_rounds: 3,
+                    max_scroll_rounds: 50,
+                },
+            )
+            .await
+        }
+    }
+
+    fn open_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        let driver = ChromiumoxideDetailPanelDriver::new(session.page());
+        let place = place.clone();
+        async move {
+            open_detail_with_driver(
+                &driver,
+                &place,
+                OpenDetailOptions {
+                    detail_timeout: std::time::Duration::from_secs(15),
+                },
+            )
+            .await
+        }
+    }
+
+    fn extract_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<Business, StageError>> + Send {
+        let driver = ChromiumoxideDetailPanelDriver::new(session.page());
+        let place = place.clone();
+        async move { extract_detail_with_driver(&driver, &place).await }
+    }
+
+    fn close_session(
+        &self,
+        session: Self::Session,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async move { session.close().await }
+    }
+}
+
 pub async fn run_collection_job(
     pool: &SqlitePool,
     log_file: &Path,
     job_id: i64,
     input: &SearchInput,
 ) -> Result<(), StageError> {
-    run_collection_job_with_pipeline(pool, log_file, job_id, input, &DefaultCollectionPipeline)
-        .await
+    let options = browser_options_for_runner(log_file, job_id, input)?;
+    let pipeline = DefaultPersistentCollectionPipeline::new(options);
+    run_collection_job_with_persistent_pipeline(pool, log_file, job_id, input, &pipeline).await
 }
 
 pub async fn run_collection_job_with_pipeline(
@@ -110,6 +250,101 @@ pub async fn run_collection_job_with_pipeline(
     }
 
     result
+}
+
+pub async fn run_collection_job_with_persistent_pipeline(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl PersistentCollectionPipeline,
+) -> Result<(), StageError> {
+    let result = run_collection_job_persistent_inner(pool, log_file, job_id, input, pipeline).await;
+    if let Err(error) = &result {
+        fail_collection_job(pool, job_id, error).await?;
+    }
+
+    result
+}
+
+async fn run_collection_job_persistent_inner(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl PersistentCollectionPipeline,
+) -> Result<(), StageError> {
+    let url = run_job_stage(log_file, job_id, "build_search_url", None, || {
+        pipeline.build_search_url(input)
+    })
+    .await?;
+
+    let session = run_job_stage(log_file, job_id, "load_page", None, || {
+        pipeline.open_session(&url, input.visible_browser)
+    })
+    .await?;
+
+    let run_result =
+        run_collection_with_open_session(pool, log_file, job_id, input, pipeline, &session).await;
+    let close_result = pipeline.close_session(session).await;
+
+    match (run_result, close_result) {
+        (Ok(()), Ok(())) => {
+            transition_job_status_with_pool(pool, job_id, JobStatus::Done, None, None).await?;
+            Ok(())
+        }
+        (Err(error), _) => Err(error),
+        (Ok(()), Err(error)) => Err(error),
+    }
+}
+
+async fn run_collection_with_open_session<P>(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &P,
+    session: &P::Session,
+) -> Result<(), StageError>
+where
+    P: PersistentCollectionPipeline,
+{
+    let places = run_job_stage(log_file, job_id, "scroll_results", None, || {
+        pipeline.scroll_results(session, usize::from(input.target_count))
+    })
+    .await?;
+
+    for place in places {
+        run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
+            pipeline.open_detail(session, &place)
+        })
+        .await?;
+
+        let business = run_job_stage(
+            log_file,
+            job_id,
+            "extract_detail",
+            Some(place.index),
+            || pipeline.extract_detail(session, &place),
+        )
+        .await?;
+
+        run_job_stage(
+            log_file,
+            job_id,
+            "save_business",
+            Some(place.index),
+            || async {
+                upsert_business_with_pool(pool, job_id, &business)
+                    .await
+                    .map(|_| ())
+            },
+        )
+        .await?;
+        record_place_progress(pool, job_id, place.index).await?;
+    }
+
+    Ok(())
 }
 
 async fn run_collection_job_inner(
@@ -170,6 +405,45 @@ async fn run_collection_job_inner(
 
 pub fn pipeline_stage_log_file(paths: &AppPaths) -> PathBuf {
     paths.logs_dir.join("pipeline.jsonl")
+}
+
+fn browser_options_for_runner(
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+) -> Result<BrowserLaunchOptions, StageError> {
+    let paths = AppPaths::default_local();
+    let startup = run_startup_checks_with_probe(&paths, &StdSystemProbe);
+    let chrome_executable = startup
+        .chrome_path
+        .clone()
+        .ok_or_else(|| StageError::Navigation("Chrome executable was not found".to_string()))?;
+
+    if startup.status_for("path_length") == Some(StartupCheckStatus::Fail) {
+        return Err(StageError::Navigation(
+            "managed app path is too long for a stable browser profile".to_string(),
+        ));
+    }
+
+    if startup.status_for("disk_space") == Some(StartupCheckStatus::Fail) {
+        return Err(StageError::Navigation(
+            "not enough free disk space to start browser".to_string(),
+        ));
+    }
+
+    Ok(BrowserLaunchOptions {
+        chrome_executable,
+        profile_dir: paths.browser_profile_dir,
+        visible: input.visible_browser,
+        navigation_timeout_secs: 30,
+        diagnostics: Some(BrowserDiagnosticsConfig {
+            log_file: log_file.to_path_buf(),
+            job_id,
+            stage: "browser_session".to_string(),
+            place_index: None,
+        }),
+        stealth: None,
+    })
 }
 
 async fn run_job_stage<T, Fut>(

@@ -7,7 +7,7 @@ use chromiumoxide::cdp::js_protocol::runtime::{
     ConsoleApiCalledType, EnableParams as RuntimeEnableParams, EventConsoleApiCalled,
     EventExceptionThrown, RemoteObject,
 };
-use chromiumoxide::{Browser, BrowserConfig};
+use chromiumoxide::{Browser, BrowserConfig, Page};
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use tokio::task::JoinHandle;
@@ -300,6 +300,13 @@ fn validate_navigation_url(url: &str) -> Result<(), StageError> {
 
 pub struct ChromiumoxidePageLoader;
 
+pub struct ChromiumoxideMapsSession {
+    browser: Browser,
+    handler_task: JoinHandle<()>,
+    diagnostic_tasks: Vec<JoinHandle<()>>,
+    page: Page,
+}
+
 impl ChromiumoxidePageLoader {
     fn browser_config(
         options: &BrowserLaunchOptions,
@@ -391,6 +398,115 @@ impl ChromiumoxidePageLoader {
 
         Ok(outcome)
     }
+}
+
+impl ChromiumoxideMapsSession {
+    pub async fn open(options: BrowserLaunchOptions, url: &str) -> Result<Self, StageError> {
+        validate_navigation_url(url)?;
+        fs::create_dir_all(&options.profile_dir).map_err(|error| {
+            StageError::Navigation(format!(
+                "failed to create browser profile directory {}: {error}",
+                options.profile_dir.display()
+            ))
+        })?;
+        let config = ChromiumoxidePageLoader::browser_config(&options)?;
+
+        let (browser, mut handler) = Browser::launch(
+            config
+                .build()
+                .map_err(|error| StageError::Navigation(error.to_string()))?,
+        )
+        .await
+        .map_err(|error| StageError::Navigation(error.to_string()))?;
+
+        let handler_task = tokio::spawn(async move {
+            while let Some(event) = handler.next().await {
+                if let Err(error) = event {
+                    tracing::warn!(
+                        error = error.to_string().as_str(),
+                        "browser handler skipped CDP event"
+                    );
+                }
+            }
+        });
+
+        let page = browser
+            .new_page("about:blank")
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        let diagnostic_tasks = subscribe_browser_diagnostics(&page, options.diagnostics.clone())
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+
+        navigate_session_page(&page, url).await?;
+
+        Ok(Self {
+            browser,
+            handler_task,
+            diagnostic_tasks,
+            page,
+        })
+    }
+
+    pub fn page(&self) -> Page {
+        self.page.clone()
+    }
+
+    pub async fn close(mut self) -> Result<(), StageError> {
+        self.browser
+            .close()
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?;
+        for task in self.diagnostic_tasks {
+            task.abort();
+        }
+        self.handler_task.abort();
+        Ok(())
+    }
+}
+
+async fn navigate_session_page(page: &Page, requested_url: &str) -> Result<(), StageError> {
+    page.goto(requested_url)
+        .await
+        .map_err(|error| StageError::Navigation(error.to_string()))?;
+    let mut final_url = page_location(page).await?;
+
+    for _ in 0..2 {
+        match classify_navigation_outcome(
+            requested_url,
+            &NavigationOutcome::loaded(final_url.clone()),
+        )? {
+            NavigationClassification::Ready => return Ok(()),
+            NavigationClassification::Interrupted(interruption) => match interruption.kind {
+                NavigationInterruptionKind::GoogleConsent => {
+                    let _ = page
+                        .evaluate_expression(CONSENT_ACCEPT_SCRIPT)
+                        .await
+                        .map_err(|error| StageError::Navigation(error.to_string()))?;
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    page.goto(requested_url)
+                        .await
+                        .map_err(|error| StageError::Navigation(error.to_string()))?;
+                    final_url = page_location(page).await?;
+                }
+                NavigationInterruptionKind::GoogleRegionalRedirect => {
+                    return Ok(());
+                }
+            },
+        }
+    }
+
+    Err(StageError::ManualInterventionRequired(
+        "navigation remained interrupted after automatic handling".to_string(),
+    ))
+}
+
+async fn page_location(page: &Page) -> Result<String, StageError> {
+    page.evaluate_expression("window.location.href")
+        .await
+        .map_err(|error| StageError::Navigation(error.to_string()))?
+        .into_value()
+        .map_err(|error| StageError::Navigation(error.to_string()))
 }
 
 impl PageLoader for ChromiumoxidePageLoader {

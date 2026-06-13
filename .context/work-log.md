@@ -197,3 +197,10 @@
 - 结果：第 25 行进度/日志面板已有真实事件来源；当前生产 runner 先接现有高层阶段，后续仍需把持久 Browser/Page driver 接到 scroll/open/extract，避免在未连接 DOM driver 的阶段停在 NotImplemented。
 - 验证：m4_collection_runner 先红后绿，2 个测试通过；m4_job_commands 5 个测试通过；`npm test` 6 个测试通过；`npm run build` 通过。
 - 下一步：补持久浏览器会话，把 load → scroll → open → extract 接在同一个 page 上，或先做结果表格排序/筛选。
+
+## 2026-06-13 01:31｜完成 M4 持久浏览器会话
+- 目标：先补持久浏览器会话，让真实采集流水线不再每阶段重新打开浏览器。
+- 动作：按 TDD 扩展 m4_collection_runner；新增 `PersistentCollectionPipeline` 与 `ChromiumoxideMapsSession`；生产 `run_collection_job` 改为创建一次 chromiumoxide Browser/Page，随后用同一个 page 执行滚动结果、打开详情、解析详情和保存；session 打开阶段沿用 consent 自动处理、区域重定向识别/跟随、CDP 诊断日志。
+- 结果：最小采集 runner 已从“分段高层调用”升级为持久浏览器会话；`load_page → scroll_results → open_detail → extract_detail` 共用同一个浏览器 session，后续结果表格可以直接消费 SQLite businesses 数据。
+- 验证：cargo test --test m4_collection_runner 3 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
+- 下一步：做 M4 结果表格（排序/筛选），读取真实 businesses 并按任务展示。

@@ -1,8 +1,12 @@
 use std::future::Future;
+use std::sync::{Arc, Mutex};
 
 use bizfinder_core::db::create_job_with_pool;
 use bizfinder_core::domain::{Business, PlaceRef, SearchInput, StageError};
-use bizfinder_core::pipeline::runner::{run_collection_job_with_pipeline, CollectionPipeline};
+use bizfinder_core::pipeline::runner::{
+    run_collection_job_with_persistent_pipeline, run_collection_job_with_pipeline,
+    CollectionPipeline, PersistentCollectionPipeline,
+};
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
 
 #[tokio::test]
@@ -90,6 +94,42 @@ async fn collection_runner_fails_job_and_logs_stage_error() {
     assert!(log_content.contains("selector missing: results feed"));
 }
 
+#[tokio::test]
+async fn persistent_collection_runner_reuses_one_session_for_all_browser_stages() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = create_job_with_pool(&pool, &input)
+        .await
+        .expect("create job");
+    sqlx::query("UPDATE jobs SET status = 'running' WHERE id = ?")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("start job");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePersistentPipeline::default();
+    let calls = pipeline.calls.clone();
+
+    run_collection_job_with_persistent_pipeline(&pool, &log_file, job_id, &input, &pipeline)
+        .await
+        .expect("run persistent job");
+
+    assert_eq!(
+        calls.lock().expect("calls").as_slice(),
+        [
+            "build_search_url",
+            "open_session:false",
+            "scroll_results:session-1",
+            "open_detail:session-1:0",
+            "extract_detail:session-1:0",
+            "open_detail:session-1:1",
+            "extract_detail:session-1:1",
+            "close_session:session-1",
+        ]
+    );
+}
+
 #[derive(Debug)]
 struct FakePipeline {
     fail_scroll: bool,
@@ -154,6 +194,120 @@ impl CollectionPipeline for FakePipeline {
             )?;
             business.address = Some(format!("Address {}", place.index));
             Ok(business)
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FakeSession {
+    id: String,
+}
+
+#[derive(Debug, Default)]
+struct FakePersistentPipeline {
+    calls: Arc<Mutex<Vec<String>>>,
+}
+
+impl PersistentCollectionPipeline for FakePersistentPipeline {
+    type Session = FakeSession;
+
+    fn build_search_url(
+        &self,
+        _input: &SearchInput,
+    ) -> impl Future<Output = Result<String, StageError>> + Send {
+        let calls = self.calls.clone();
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push("build_search_url".to_string());
+            Ok("https://www.google.com/maps/search/test".to_string())
+        }
+    }
+
+    fn open_session(
+        &self,
+        _url: &str,
+        visible: bool,
+    ) -> impl Future<Output = Result<Self::Session, StageError>> + Send {
+        let calls = self.calls.clone();
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push(format!("open_session:{visible}"));
+            Ok(FakeSession {
+                id: "session-1".to_string(),
+            })
+        }
+    }
+
+    fn scroll_results(
+        &self,
+        session: &Self::Session,
+        _target_count: usize,
+    ) -> impl Future<Output = Result<Vec<PlaceRef>, StageError>> + Send {
+        let calls = self.calls.clone();
+        let session_id = session.id.clone();
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push(format!("scroll_results:{session_id}"));
+            Ok(vec![place(0), place(1)])
+        }
+    }
+
+    fn open_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        let calls = self.calls.clone();
+        let session_id = session.id.clone();
+        let place_index = place.index;
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push(format!("open_detail:{session_id}:{place_index}"));
+            Ok(())
+        }
+    }
+
+    fn extract_detail(
+        &self,
+        session: &Self::Session,
+        place: &PlaceRef,
+    ) -> impl Future<Output = Result<Business, StageError>> + Send {
+        let calls = self.calls.clone();
+        let session_id = session.id.clone();
+        let place = place.clone();
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push(format!("extract_detail:{session_id}:{}", place.index));
+            let mut business = Business::from_scraped(
+                format!("Persistent Business {}", place.index),
+                place.detail_url.clone(),
+            )?;
+            business.address = Some(format!("Persistent Address {}", place.index));
+            Ok(business)
+        }
+    }
+
+    fn close_session(
+        &self,
+        session: Self::Session,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        let calls = self.calls.clone();
+        async move {
+            calls
+                .lock()
+                .expect("calls")
+                .push(format!("close_session:{}", session.id));
+            Ok(())
         }
     }
 }
