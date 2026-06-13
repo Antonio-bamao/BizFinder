@@ -6,6 +6,7 @@ import {
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getCsvExportMessage,
+  getXlsxExportMessage,
   getJobHistorySummary,
   getInitialSelectedBusinessId,
   getProgressPercent,
@@ -315,6 +316,19 @@ test("csv export message includes row count and output path", () => {
       path: "C:\\Exports\\bizfinder-job-1.csv",
     }),
     "已导出 2 条结果：C:\\Exports\\bizfinder-job-1.csv",
+  );
+});
+
+test("xlsx export message names the selected scope", () => {
+  assert.equal(
+    getXlsxExportMessage(
+      {
+        row_count: 3,
+        path: "C:\\Exports\\bizfinder-all.xlsx",
+      },
+      "all",
+    ),
+    "已导出全部 3 条结果：C:\\Exports\\bizfinder-all.xlsx",
   );
 });
 

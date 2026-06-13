@@ -10,6 +10,7 @@ use crate::logging::StageEvent;
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
 use crate::pipeline::runner::{pipeline_stage_log_file, run_collection_job};
+use rust_xlsxwriter::{Color, Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
@@ -354,6 +355,46 @@ pub async fn export_business_results_csv_with_pool(
     })
 }
 
+#[tauri::command]
+pub async fn export_business_results_xlsx(
+    job_id: Option<i64>,
+    filter: Option<String>,
+    scope: String,
+) -> Result<CsvExportResult, StageError> {
+    let pool = open_local_pool().await?;
+    let paths = AppPaths::default_local();
+    export_business_results_xlsx_with_pool(&pool, &paths.exports_dir, job_id, filter, &scope).await
+}
+
+pub async fn export_business_results_xlsx_with_pool(
+    pool: &SqlitePool,
+    export_dir: &Path,
+    job_id: Option<i64>,
+    filter: Option<String>,
+    scope: &str,
+) -> Result<CsvExportResult, StageError> {
+    let rows = business_results_for_xlsx_scope_with_pool(pool, job_id, filter, scope).await?;
+    std::fs::create_dir_all(export_dir).map_err(|error| StageError::Storage(error.to_string()))?;
+
+    let file_stem = match (scope, job_id) {
+        ("all", _) => "bizfinder-all".to_string(),
+        ("filter", Some(job_id)) => format!("bizfinder-job-{job_id}-filtered"),
+        ("task", Some(job_id)) => format!("bizfinder-job-{job_id}"),
+        _ => {
+            return Err(StageError::Validation(format!(
+                "unsupported xlsx export scope: {scope}"
+            )))
+        }
+    };
+    let path = export_dir.join(format!("{file_stem}.xlsx"));
+    write_business_results_xlsx(&path, &rows)?;
+
+    Ok(CsvExportResult {
+        path: display_path(&path),
+        row_count: rows.len(),
+    })
+}
+
 async fn business_results_for_export_with_pool(
     pool: &SqlitePool,
     job_id: i64,
@@ -408,6 +449,192 @@ WHERE job_id = ?
         .fetch_all(pool)
         .await
         .map_err(|error| StageError::Storage(error.to_string()))
+}
+
+async fn business_results_for_xlsx_scope_with_pool(
+    pool: &SqlitePool,
+    job_id: Option<i64>,
+    filter: Option<String>,
+    scope: &str,
+) -> Result<Vec<BusinessResultRow>, StageError> {
+    match scope {
+        "task" => {
+            let job_id = job_id.ok_or_else(|| {
+                StageError::Validation("job_id is required for task xlsx export".to_string())
+            })?;
+            business_results_for_export_with_pool(pool, job_id, None).await
+        }
+        "filter" => {
+            let job_id = job_id.ok_or_else(|| {
+                StageError::Validation("job_id is required for filtered xlsx export".to_string())
+            })?;
+            business_results_for_export_with_pool(pool, job_id, filter).await
+        }
+        "all" => business_results_for_all_jobs_with_pool(pool).await,
+        other => Err(StageError::Validation(format!(
+            "unsupported xlsx export scope: {other}"
+        ))),
+    }
+}
+
+async fn business_results_for_all_jobs_with_pool(
+    pool: &SqlitePool,
+) -> Result<Vec<BusinessResultRow>, StageError> {
+    sqlx::query_as::<_, BusinessResultRow>(
+        r#"
+SELECT id,
+       job_id,
+       name,
+       phone,
+       address,
+       lat,
+       lng,
+       website,
+       source_url,
+       scraped_at
+FROM businesses
+ORDER BY scraped_at DESC, id ASC
+"#,
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| StageError::Storage(error.to_string()))
+}
+
+fn write_business_results_xlsx(path: &Path, rows: &[BusinessResultRow]) -> Result<(), StageError> {
+    let mut workbook = Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    worksheet
+        .set_name("Businesses")
+        .map_err(xlsx_to_storage_error)?;
+
+    let header_format = Format::new()
+        .set_bold()
+        .set_font_color(Color::White)
+        .set_background_color(Color::RGB(0x1F6FEB));
+    let text_format = Format::new().set_text_wrap();
+    let number_format = Format::new().set_num_format("0.000000");
+
+    let headers = [
+        "name",
+        "phone",
+        "address",
+        "lat",
+        "lng",
+        "website",
+        "source_url",
+        "scraped_at",
+    ];
+    for (column, header) in headers.iter().enumerate() {
+        worksheet
+            .write_string_with_format(0, column as u16, *header, &header_format)
+            .map_err(xlsx_to_storage_error)?;
+    }
+
+    let mut widths = headers.map(|header| header.len());
+    for (row_index, row) in rows.iter().enumerate() {
+        let excel_row = (row_index + 1) as u32;
+        write_xlsx_string(
+            worksheet,
+            excel_row,
+            0,
+            Some(row.name.as_str()),
+            &text_format,
+        )?;
+        write_xlsx_string(worksheet, excel_row, 1, row.phone.as_deref(), &text_format)?;
+        write_xlsx_string(
+            worksheet,
+            excel_row,
+            2,
+            row.address.as_deref(),
+            &text_format,
+        )?;
+        write_xlsx_number(worksheet, excel_row, 3, row.lat, &number_format)?;
+        write_xlsx_number(worksheet, excel_row, 4, row.lng, &number_format)?;
+        write_xlsx_string(
+            worksheet,
+            excel_row,
+            5,
+            row.website.as_deref(),
+            &text_format,
+        )?;
+        write_xlsx_string(
+            worksheet,
+            excel_row,
+            6,
+            Some(row.source_url.as_str()),
+            &text_format,
+        )?;
+        write_xlsx_string(
+            worksheet,
+            excel_row,
+            7,
+            row.scraped_at.as_deref(),
+            &text_format,
+        )?;
+
+        let values = [
+            Some(row.name.as_str()),
+            row.phone.as_deref(),
+            row.address.as_deref(),
+            row.lat.as_ref().map(|_| "00.000000"),
+            row.lng.as_ref().map(|_| "00.000000"),
+            row.website.as_deref(),
+            Some(row.source_url.as_str()),
+            row.scraped_at.as_deref(),
+        ];
+        for (column, value) in values.iter().enumerate() {
+            widths[column] = widths[column].max(value.map(str::len).unwrap_or(0));
+        }
+    }
+
+    for (column, width) in widths.iter().enumerate() {
+        let width = (*width as f64 + 2.0).clamp(10.0, 48.0);
+        worksheet
+            .set_column_width(column as u16, width)
+            .map_err(xlsx_to_storage_error)?;
+    }
+
+    worksheet
+        .set_freeze_panes(1, 0)
+        .map_err(xlsx_to_storage_error)?;
+    workbook.save(path).map_err(xlsx_to_storage_error)
+}
+
+fn write_xlsx_string(
+    worksheet: &mut rust_xlsxwriter::Worksheet,
+    row: u32,
+    column: u16,
+    value: Option<&str>,
+    format: &Format,
+) -> Result<(), StageError> {
+    if let Some(value) = value {
+        worksheet
+            .write_string_with_format(row, column, value, format)
+            .map_err(xlsx_to_storage_error)?;
+    }
+
+    Ok(())
+}
+
+fn write_xlsx_number(
+    worksheet: &mut rust_xlsxwriter::Worksheet,
+    row: u32,
+    column: u16,
+    value: Option<f64>,
+    format: &Format,
+) -> Result<(), StageError> {
+    if let Some(value) = value {
+        worksheet
+            .write_number_with_format(row, column, value, format)
+            .map_err(xlsx_to_storage_error)?;
+    }
+
+    Ok(())
+}
+
+fn xlsx_to_storage_error(error: XlsxError) -> StageError {
+    StageError::Storage(error.to_string())
 }
 
 fn csv_row(row: &BusinessResultRow) -> String {

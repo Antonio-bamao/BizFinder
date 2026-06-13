@@ -240,6 +240,7 @@
 - 输入：任务范围、筛选条件、businesses 查询结果。
 - 输出：带表头和合理列宽的 Excel 文件。
 - DoD（可自检的完成定义）：表头完整；列宽可读；导出范围正确；导出失败有明确错误。
+- 实现备注：已新增 `export_business_results_xlsx` Tauri command，使用 `rust_xlsxwriter` 生成真实 `.xlsx` 工作簿；支持 `task` 当前任务、`filter` 当前筛选、`all` 全部结果三种范围；表头为 `name,phone,address,lat,lng,website,source_url,scraped_at`，首行加粗高亮并冻结，lat/lng 使用小数格式，列宽按表头和数据内容估算并限制最大宽度；前端结果面板提供 `Excel 任务`、`Excel 筛选`、`Excel 全部` 三个导出入口并显示导出路径。
 - 明确不做：不做复杂报表和图表。
 - 规模（S·M·L）：M
 

@@ -58,6 +58,8 @@ export type CsvExportResult = {
   row_count: number;
 };
 
+export type XlsxExportScope = "task" | "filter" | "all";
+
 export type BusinessResultRow = {
   id: number;
   job_id: number;
@@ -231,6 +233,15 @@ export function getResultPhoneDisplay(row: BusinessResultRow): string {
 
 export function getCsvExportMessage(result: CsvExportResult): string {
   return `已导出 ${result.row_count} 条结果：${result.path}`;
+}
+
+export function getXlsxExportMessage(
+  result: CsvExportResult,
+  scope: XlsxExportScope,
+): string {
+  const label =
+    scope === "all" ? "全部" : scope === "filter" ? "当前筛选" : "当前任务";
+  return `已导出${label} ${result.row_count} 条结果：${result.path}`;
 }
 
 export function getJobHistorySummary(row: JobHistoryRow): string {

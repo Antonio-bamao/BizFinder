@@ -1,7 +1,7 @@
 use bizfinder_core::commands::{
-    export_business_results_csv_with_pool, get_job_progress_with_pool,
-    list_business_results_with_pool, list_job_history_with_pool, list_recent_stage_events_from_file,
-    pause_collection_job_with_pool,
+    export_business_results_csv_with_pool, export_business_results_xlsx_with_pool,
+    get_job_progress_with_pool, list_business_results_with_pool, list_job_history_with_pool,
+    list_recent_stage_events_from_file, pause_collection_job_with_pool,
     resume_collection_job_with_pool, start_collection_job_with_pool,
 };
 use bizfinder_core::domain::SearchInput;
@@ -214,12 +214,86 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
 }
 
 #[tokio::test]
+async fn xlsx_export_writes_workbook_for_task_filter_and_all_scopes() {
+    let pool = test_pool().await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+    let other_job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start other job");
+    insert_business(
+        &pool,
+        job.job_id,
+        "Alpha Shop",
+        Some("+34600000001"),
+        Some("A Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        job.job_id,
+        "Bravo Store",
+        Some("+34600000002"),
+        Some("B Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        other_job.job_id,
+        "Other Store",
+        None,
+        Some("O Street"),
+    )
+    .await;
+
+    let filtered = export_business_results_xlsx_with_pool(
+        &pool,
+        temp_dir.path(),
+        Some(job.job_id),
+        Some("Alpha".to_string()),
+        "filter",
+    )
+    .await
+    .expect("filtered xlsx");
+    let task = export_business_results_xlsx_with_pool(
+        &pool,
+        temp_dir.path(),
+        Some(job.job_id),
+        None,
+        "task",
+    )
+    .await
+    .expect("task xlsx");
+    let all = export_business_results_xlsx_with_pool(&pool, temp_dir.path(), None, None, "all")
+        .await
+        .expect("all xlsx");
+
+    assert_eq!(filtered.row_count, 1);
+    assert_eq!(task.row_count, 2);
+    assert_eq!(all.row_count, 3);
+    for path in [filtered.path, task.path, all.path] {
+        let bytes = std::fs::read(path).expect("read xlsx");
+        assert!(bytes.starts_with(b"PK"));
+        assert!(bytes.len() > 1_000);
+    }
+}
+
+#[tokio::test]
 async fn job_history_reports_new_and_existing_counts_newest_first() {
     let pool = test_pool().await;
     let older_job = start_collection_job_with_pool(&pool, search_input())
         .await
         .expect("start older job");
-    insert_business(&pool, older_job.job_id, "Older New", None, Some("Old Street")).await;
+    insert_business(
+        &pool,
+        older_job.job_id,
+        "Older New",
+        None,
+        Some("Old Street"),
+    )
+    .await;
     sqlx::query("UPDATE jobs SET scraped_count = 3, updated_at = ? WHERE id = ?")
         .bind("2026-06-13T10:00:00Z")
         .bind(older_job.job_id)

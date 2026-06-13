@@ -246,3 +246,10 @@
 - 结果：用户可在界面查看最近任务和每个任务的去重统计；统计口径为 `新增 = businesses.job_id 当前任务数量`，`已存在 = max(scraped_count - 新增, 0)`，与 Duplicate/Ignore 去重策略一致。
 - 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands` 9 个测试通过；`npm test` 前端 16 个测试与脚本 4 个测试通过；`npm run build` 通过。
 - 下一步：继续 M5 Excel 导出，或云端授权/额度客户端集成。
+
+## 2026-06-13 20:40｜完成 M5 Excel 导出
+- 目标：完成 Excel 导出（.xlsx 表头+自动列宽）+ 按任务/全部/筛选导出。
+- 动作：按 TDD 为 `m4_job_commands` 增加 xlsx 导出测试，覆盖当前筛选、当前任务、全部结果三种范围；新增 `export_business_results_xlsx` Tauri command，使用 `rust_xlsxwriter` 生成工作簿；前端结果面板新增 `Excel 任务`、`Excel 筛选`、`Excel 全部` 三个入口并显示导出结果。
+- 结果：用户可导出真实 `.xlsx` 文件；表头完整、首行冻结，列宽按内容自动估算，数值坐标保留小数格式；任务导出、筛选导出、全部导出使用不同文件名避免误覆盖。
+- 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands xlsx_export` 通过；`npm test` 前端 17 个测试与脚本 4 个测试通过；`npm run build` 通过。
+- 下一步：继续 M5 云端授权 / 额度客户端集成，或进入后续导出/测试验收任务。

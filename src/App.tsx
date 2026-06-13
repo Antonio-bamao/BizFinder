@@ -19,6 +19,7 @@ import {
   getStreetViewApiKey,
   getStreetViewTarget,
   getTaskStatusLabel,
+  getXlsxExportMessage,
   stageOutcomeLabel,
   taskStatusFromJobControl,
   type BusinessResultRow,
@@ -32,6 +33,7 @@ import {
   type SearchInputPayload,
   type StageLogEvent,
   type TaskStatus,
+  type XlsxExportScope,
 } from "./taskControls";
 
 const defaultMapCenter: [number, number] = [41.3874, 2.1686];
@@ -97,6 +99,8 @@ export default function App() {
   const [streetViewMessage, setStreetViewMessage] = useState("");
   const [isResultLoading, setIsResultLoading] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [xlsxExportScope, setXlsxExportScope] =
+    useState<XlsxExportScope | null>(null);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const resultTableRef = useRef<HTMLDivElement | null>(null);
@@ -418,6 +422,28 @@ export default function App() {
     }
   };
 
+  const exportXlsx = async (scope: XlsxExportScope) => {
+    if (!activeJob && scope !== "all") {
+      setMessage("缺少当前任务，无法导出 Excel");
+      return;
+    }
+
+    setXlsxExportScope(scope);
+    setMessage("正在导出 Excel");
+    try {
+      const exported = await invoke<CsvExportResult>("export_business_results_xlsx", {
+        jobId: activeJob?.job_id ?? null,
+        filter: resultFilter,
+        scope,
+      });
+      setMessage(getXlsxExportMessage(exported, scope));
+    } catch (error) {
+      setMessage(`Excel 导出失败：${stageErrorMessage(error)}`);
+    } finally {
+      setXlsxExportScope(null);
+    }
+  };
+
   const viewHistoryJob = (row: JobHistoryRow) => {
     setActiveJob({
       job_id: row.job_id,
@@ -725,6 +751,32 @@ export default function App() {
                   onChange={(event) => setResultFilter(event.target.value)}
                 />
               </label>
+              <div className="export-tools" aria-label="Excel 导出范围">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={!activeJob || xlsxExportScope !== null}
+                  onClick={() => exportXlsx("task")}
+                >
+                  {xlsxExportScope === "task" ? "导出中" : "Excel 任务"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={!activeJob || xlsxExportScope !== null}
+                  onClick={() => exportXlsx("filter")}
+                >
+                  {xlsxExportScope === "filter" ? "导出中" : "Excel 筛选"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={xlsxExportScope !== null}
+                  onClick={() => exportXlsx("all")}
+                >
+                  {xlsxExportScope === "all" ? "导出中" : "Excel 全部"}
+                </button>
+              </div>
             </div>
             {activeJob && results.length > 0 ? (
               <div className="result-table-wrap" ref={resultTableRef}>

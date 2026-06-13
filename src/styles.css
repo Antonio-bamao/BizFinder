@@ -557,8 +557,19 @@ a:hover {
   gap: 10px;
 }
 
+.result-tools {
+  display: grid;
+  gap: 10px;
+}
+
 .result-tools label {
   font-size: 12px;
+}
+
+.export-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .result-table-wrap {
