@@ -38,6 +38,27 @@ export type StageLogEvent = {
   error: string | null;
 };
 
+export type BusinessResultRow = {
+  id: number;
+  job_id: number;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  website: string | null;
+  source_url: string;
+  scraped_at: string | null;
+};
+
+export type ResultSortField = "name" | "phone" | "address" | "scraped_at";
+export type ResultSortDirection = "asc" | "desc";
+
+export type ResultSortState = {
+  sortBy: ResultSortField;
+  sortDir: ResultSortDirection;
+};
+
 export type PrimaryTaskAction = {
   action: TaskAction;
   label: string;
@@ -125,4 +146,25 @@ export function stageOutcomeLabel(outcome: string): string {
     default:
       return outcome;
   }
+}
+
+export function getNextResultSort(
+  current: ResultSortState,
+  sortBy: ResultSortField,
+): ResultSortState {
+  if (current.sortBy === sortBy) {
+    return {
+      sortBy,
+      sortDir: current.sortDir === "asc" ? "desc" : "asc",
+    };
+  }
+
+  return {
+    sortBy,
+    sortDir: sortBy === "scraped_at" ? "desc" : "asc",
+  };
+}
+
+export function getResultPhoneDisplay(row: BusinessResultRow): string {
+  return row.phone?.trim() || "未采集";
 }

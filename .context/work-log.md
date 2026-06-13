@@ -204,3 +204,10 @@
 - 结果：最小采集 runner 已从“分段高层调用”升级为持久浏览器会话；`load_page → scroll_results → open_detail → extract_detail` 共用同一个浏览器 session，后续结果表格可以直接消费 SQLite businesses 数据。
 - 验证：cargo test --test m4_collection_runner 3 个测试通过；cargo test --test m2_stage2_load_page 12 个测试通过。
 - 下一步：做 M4 结果表格（排序/筛选），读取真实 businesses 并按任务展示。
+
+## 2026-06-13 01:54｜完成 M4 结果表格排序/筛选
+- 目标：完成结果表格（排序/筛选），展示当前任务采集到的真实商家数据。
+- 动作：按 TDD 扩展 m4_job_commands 与 taskControls；新增 `list_business_results` Tauri command，按 job_id 读取 SQLite businesses，支持名称/电话/地址/采集时间白名单排序和名称/电话/地址/网站过滤；前端结果面板新增筛选输入、可排序表头、官网/来源链接和空/加载状态，并在任务轮询时刷新结果。
+- 结果：M4 右侧结果面板已从占位文案升级为真实数据表；电话字段仍按字符串展示，不做数字转换，避免科学计数法。
+- 验证：cargo test --test m4_job_commands 7 个测试通过；npm test 8 个测试通过；npm run build 通过；Browser 检查桌面/手机视口无横向溢出且控制台无 error/warning。
+- 下一步：继续把结果表与 Leaflet/OSM 标记联动，或补 Excel/CSV 导出。

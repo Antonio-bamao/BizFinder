@@ -6,7 +6,11 @@ import {
   getPrimaryTaskAction,
   stageOutcomeLabel,
   getTaskStatusLabel,
+  getNextResultSort,
+  getResultPhoneDisplay,
   taskStatusFromJobControl,
+  type BusinessResultRow,
+  type ResultSortState,
   type SearchFormDraft,
 } from "./taskControls.js";
 
@@ -103,4 +107,35 @@ test("stage outcome labels are user facing", () => {
   assert.equal(stageOutcomeLabel("success"), "成功");
   assert.equal(stageOutcomeLabel("error"), "错误");
   assert.equal(stageOutcomeLabel("skipped"), "跳过");
+});
+
+test("result sort toggles direction on the same field", () => {
+  const current: ResultSortState = { sortBy: "name", sortDir: "asc" };
+
+  assert.deepEqual(getNextResultSort(current, "name"), {
+    sortBy: "name",
+    sortDir: "desc",
+  });
+  assert.deepEqual(getNextResultSort(current, "scraped_at"), {
+    sortBy: "scraped_at",
+    sortDir: "desc",
+  });
+});
+
+test("business result phone display stays textual", () => {
+  const row: BusinessResultRow = {
+    id: 1,
+    job_id: 7,
+    name: "Alpha Shop",
+    phone: "+34600123456",
+    address: null,
+    lat: null,
+    lng: null,
+    website: null,
+    source_url: "https://example.test",
+    scraped_at: null,
+  };
+
+  assert.equal(getResultPhoneDisplay(row), "+34600123456");
+  assert.equal(getResultPhoneDisplay({ ...row, phone: null }), "未采集");
 });

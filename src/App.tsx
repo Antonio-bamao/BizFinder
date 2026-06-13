@@ -2,13 +2,18 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   buildSearchInput,
+  getNextResultSort,
   getProgressPercent,
   getPrimaryTaskAction,
+  getResultPhoneDisplay,
   getTaskStatusLabel,
   stageOutcomeLabel,
   taskStatusFromJobControl,
+  type BusinessResultRow,
   type JobControlState,
   type JobProgressSnapshot,
+  type ResultSortField,
+  type ResultSortState,
   type SearchFormDraft,
   type SearchInputPayload,
   type StageLogEvent,
@@ -53,6 +58,13 @@ export default function App() {
   const [activeJob, setActiveJob] = useState<JobControlState | null>(null);
   const [progress, setProgress] = useState<JobProgressSnapshot | null>(null);
   const [stageLogs, setStageLogs] = useState<StageLogEvent[]>([]);
+  const [results, setResults] = useState<BusinessResultRow[]>([]);
+  const [resultFilter, setResultFilter] = useState("");
+  const [resultSort, setResultSort] = useState<ResultSortState>({
+    sortBy: "scraped_at",
+    sortDir: "desc",
+  });
+  const [isResultLoading, setIsResultLoading] = useState(false);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const primaryAction = useMemo(() => getPrimaryTaskAction(status), [status]);
@@ -134,6 +146,8 @@ export default function App() {
       const job = await invoke<JobControlState>("start_collection_job", { input });
       setLastInput(input);
       setActiveJob(job);
+      setResultFilter("");
+      setResults([]);
       setStatus(taskStatusFromJobControl(job));
       setMessage(`任务 #${job.job_id} 已创建并启动`);
     } catch (error) {
@@ -148,6 +162,7 @@ export default function App() {
     if (!activeJob) {
       setProgress(null);
       setStageLogs([]);
+      setResults([]);
       return;
     }
 
@@ -155,13 +170,21 @@ export default function App() {
 
     const refreshTelemetry = async () => {
       try {
-        const [nextProgress, nextLogs] = await Promise.all([
+        setIsResultLoading(true);
+        const [nextProgress, nextLogs, nextResults] = await Promise.all([
           invoke<JobProgressSnapshot>("get_job_progress", {
             jobId: activeJob.job_id,
           }),
           invoke<StageLogEvent[]>("list_recent_stage_events", {
             jobId: activeJob.job_id,
             limit: 12,
+          }),
+          invoke<BusinessResultRow[]>("list_business_results", {
+            jobId: activeJob.job_id,
+            filter: resultFilter,
+            sortBy: resultSort.sortBy,
+            sortDir: resultSort.sortDir,
+            limit: 200,
           }),
         ]);
 
@@ -171,6 +194,7 @@ export default function App() {
 
         setProgress(nextProgress);
         setStageLogs(nextLogs);
+        setResults(nextResults);
         setActiveJob((current) =>
           current && current.job_id === nextProgress.job_id
             ? {
@@ -191,6 +215,10 @@ export default function App() {
         if (!cancelled) {
           setMessage(`进度刷新失败：${stageErrorMessage(error)}`);
         }
+      } finally {
+        if (!cancelled) {
+          setIsResultLoading(false);
+        }
       }
     };
 
@@ -201,7 +229,11 @@ export default function App() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeJob?.job_id]);
+  }, [activeJob?.job_id, resultFilter, resultSort.sortBy, resultSort.sortDir]);
+
+  const updateResultSort = (sortBy: ResultSortField) => {
+    setResultSort((current) => getNextResultSort(current, sortBy));
+  };
 
   return (
     <main className="app-shell">
@@ -367,12 +399,107 @@ export default function App() {
               <div className="compact-empty">等待阶段日志</div>
             )}
           </section>
-          <section className="panel">
-            <h2>结果</h2>
-            <div className="empty-state">等待任务开始后填充商家表格</div>
+          <section className="panel result-panel">
+            <div className="panel-heading">
+              <h2>结果</h2>
+              {activeJob ? <span>{results.length} 条</span> : null}
+            </div>
+            <div className="result-tools">
+              <label>
+                筛选
+                <input
+                  value={resultFilter}
+                  placeholder="名称 / 电话 / 地址 / 网站"
+                  disabled={!activeJob}
+                  onChange={(event) => setResultFilter(event.target.value)}
+                />
+              </label>
+            </div>
+            {activeJob && results.length > 0 ? (
+              <div className="result-table-wrap">
+                <table className="result-table">
+                  <thead>
+                    <tr>
+                      <th>
+                        <button
+                          type="button"
+                          className="sort-button"
+                          onClick={() => updateResultSort("name")}
+                        >
+                          名称{resultSort.sortBy === "name" ? sortMark(resultSort) : ""}
+                        </button>
+                      </th>
+                      <th>
+                        <button
+                          type="button"
+                          className="sort-button"
+                          onClick={() => updateResultSort("phone")}
+                        >
+                          电话{resultSort.sortBy === "phone" ? sortMark(resultSort) : ""}
+                        </button>
+                      </th>
+                      <th>
+                        <button
+                          type="button"
+                          className="sort-button"
+                          onClick={() => updateResultSort("address")}
+                        >
+                          地址{resultSort.sortBy === "address" ? sortMark(resultSort) : ""}
+                        </button>
+                      </th>
+                      <th>
+                        <button
+                          type="button"
+                          className="sort-button"
+                          onClick={() => updateResultSort("scraped_at")}
+                        >
+                          时间{resultSort.sortBy === "scraped_at" ? sortMark(resultSort) : ""}
+                        </button>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {results.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <a href={row.source_url} target="_blank" rel="noreferrer">
+                            {row.name}
+                          </a>
+                          {row.website ? (
+                            <a
+                              className="website-link"
+                              href={row.website}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              官网
+                            </a>
+                          ) : null}
+                        </td>
+                        <td>{getResultPhoneDisplay(row)}</td>
+                        <td>{row.address || "未采集"}</td>
+                        <td>{row.scraped_at || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty-state">
+                {activeJob
+                  ? isResultLoading
+                    ? "正在刷新结果"
+                    : "暂无匹配结果"
+                  : "等待任务开始后填充商家表格"}
+              </div>
+            )}
           </section>
         </div>
       </section>
     </main>
   );
+}
+
+function sortMark(sort: ResultSortState) {
+  return sort.sortDir === "asc" ? " ↑" : " ↓";
 }

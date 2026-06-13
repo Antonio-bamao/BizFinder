@@ -1,5 +1,6 @@
 use bizfinder_core::commands::{
-    get_job_progress_with_pool, list_recent_stage_events_from_file, pause_collection_job_with_pool,
+    get_job_progress_with_pool, list_business_results_with_pool,
+    list_recent_stage_events_from_file, pause_collection_job_with_pool,
     resume_collection_job_with_pool, start_collection_job_with_pool,
 };
 use bizfinder_core::domain::SearchInput;
@@ -94,6 +95,81 @@ async fn job_progress_reports_counts_status_cursor_and_error() {
     );
 }
 
+#[tokio::test]
+async fn business_results_are_filtered_to_job_and_sorted() {
+    let pool = test_pool().await;
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+    let other_job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start other job");
+    insert_business(
+        &pool,
+        job.job_id,
+        "Bravo Store",
+        Some("+34600000002"),
+        Some("B Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        job.job_id,
+        "Alpha Shop",
+        Some("+34600000001"),
+        Some("A Street"),
+    )
+    .await;
+    insert_business(&pool, other_job.job_id, "Other Job", None, Some("O Street")).await;
+
+    let rows = list_business_results_with_pool(&pool, job.job_id, None, "name", "asc", 50)
+        .await
+        .expect("business results");
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].name, "Alpha Shop");
+    assert_eq!(rows[0].phone.as_deref(), Some("+34600000001"));
+    assert_eq!(rows[1].name, "Bravo Store");
+}
+
+#[tokio::test]
+async fn business_results_filter_searches_name_phone_and_address() {
+    let pool = test_pool().await;
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+    insert_business(
+        &pool,
+        job.job_id,
+        "Alpha Shop",
+        Some("+34600000001"),
+        Some("A Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        job.job_id,
+        "Bravo Store",
+        Some("+34600000002"),
+        Some("B Street"),
+    )
+    .await;
+
+    let rows = list_business_results_with_pool(
+        &pool,
+        job.job_id,
+        Some("0002".to_string()),
+        "scraped_at",
+        "desc",
+        50,
+    )
+    .await
+    .expect("filtered business results");
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "Bravo Store");
+}
+
 #[test]
 fn recent_stage_events_are_filtered_by_job_and_newest_first() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
@@ -135,6 +211,31 @@ async fn test_pool() -> SqlitePool {
         .expect("run schema");
 
     pool
+}
+
+async fn insert_business(
+    pool: &SqlitePool,
+    job_id: i64,
+    name: &str,
+    phone: Option<&str>,
+    address: Option<&str>,
+) {
+    sqlx::query(
+        r#"
+INSERT INTO businesses (
+  job_id, name, phone, phone_raw, address, source_url, scraped_at
+) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+"#,
+    )
+    .bind(job_id)
+    .bind(name)
+    .bind(phone)
+    .bind(phone)
+    .bind(address)
+    .bind(format!("https://example.test/{name}"))
+    .execute(pool)
+    .await
+    .expect("insert business");
 }
 
 fn event(

@@ -33,6 +33,20 @@ pub struct JobProgressSnapshot {
     pub error_summary: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, sqlx::FromRow)]
+pub struct BusinessResultRow {
+    pub id: i64,
+    pub job_id: i64,
+    pub name: String,
+    pub phone: Option<String>,
+    pub address: Option<String>,
+    pub lat: Option<f64>,
+    pub lng: Option<f64>,
+    pub website: Option<String>,
+    pub source_url: String,
+    pub scraped_at: Option<String>,
+}
+
 #[tauri::command]
 pub fn validate_search_input(input: SearchInput) -> Result<SearchInput, StageError> {
     input.validate()?;
@@ -164,6 +178,105 @@ pub fn list_recent_stage_events_from_file(
     events.truncate(limit);
 
     Ok(events)
+}
+
+#[tauri::command]
+pub async fn list_business_results(
+    job_id: i64,
+    filter: Option<String>,
+    sort_by: String,
+    sort_dir: String,
+    limit: usize,
+) -> Result<Vec<BusinessResultRow>, StageError> {
+    let pool = open_local_pool().await?;
+    list_business_results_with_pool(&pool, job_id, filter, &sort_by, &sort_dir, limit).await
+}
+
+pub async fn list_business_results_with_pool(
+    pool: &SqlitePool,
+    job_id: i64,
+    filter: Option<String>,
+    sort_by: &str,
+    sort_dir: &str,
+    limit: usize,
+) -> Result<Vec<BusinessResultRow>, StageError> {
+    let sort_column = business_sort_column(sort_by)?;
+    let sort_direction = business_sort_direction(sort_dir)?;
+    let limit = limit.clamp(1, 500) as i64;
+    let filter = filter
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(|value| format!("%{value}%"));
+    let mut sql = format!(
+        r#"
+SELECT id,
+       job_id,
+       name,
+       phone,
+       address,
+       lat,
+       lng,
+       website,
+       source_url,
+       scraped_at
+FROM businesses
+WHERE job_id = ?
+"#
+    );
+
+    if filter.is_some() {
+        sql.push_str(
+            r#"
+  AND (
+    name LIKE ?
+    OR COALESCE(phone, '') LIKE ?
+    OR COALESCE(address, '') LIKE ?
+    OR COALESCE(website, '') LIKE ?
+  )
+"#,
+        );
+    }
+
+    sql.push_str(&format!(
+        "ORDER BY {sort_column} {sort_direction}, id ASC LIMIT ?"
+    ));
+
+    let mut query = sqlx::query_as::<_, BusinessResultRow>(&sql).bind(job_id);
+    if let Some(pattern) = filter {
+        query = query
+            .bind(pattern.clone())
+            .bind(pattern.clone())
+            .bind(pattern.clone())
+            .bind(pattern);
+    }
+
+    query
+        .bind(limit)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| StageError::Storage(error.to_string()))
+}
+
+fn business_sort_column(sort_by: &str) -> Result<&'static str, StageError> {
+    match sort_by {
+        "name" => Ok("name"),
+        "phone" => Ok("phone"),
+        "address" => Ok("address"),
+        "scraped_at" => Ok("scraped_at"),
+        _ => Err(StageError::Validation(format!(
+            "unsupported business result sort field: {sort_by}"
+        ))),
+    }
+}
+
+fn business_sort_direction(sort_dir: &str) -> Result<&'static str, StageError> {
+    match sort_dir {
+        "asc" => Ok("ASC"),
+        "desc" => Ok("DESC"),
+        _ => Err(StageError::Validation(format!(
+            "unsupported business result sort direction: {sort_dir}"
+        ))),
+    }
 }
 
 async fn job_control_state(

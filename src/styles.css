@@ -121,6 +121,15 @@ button:disabled {
   opacity: 0.66;
 }
 
+a {
+  color: #1f6feb;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
 .workspace {
   flex: 1;
   display: grid;
@@ -385,6 +394,86 @@ button:disabled {
   border: 1px dashed #c8d0dc;
   border-radius: 8px;
   color: #667085;
+}
+
+.result-panel {
+  min-width: 0;
+}
+
+.result-tools label {
+  font-size: 12px;
+}
+
+.result-table-wrap {
+  max-height: 320px;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+}
+
+.result-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.result-table th,
+.result-table td {
+  padding: 10px;
+  border-bottom: 1px solid #e7ebf2;
+  text-align: left;
+  vertical-align: top;
+}
+
+.result-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
+}
+
+.result-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.result-table td {
+  color: #3b4556;
+  overflow-wrap: anywhere;
+}
+
+.result-table td:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 180px;
+  color: #172033;
+  font-weight: 700;
+}
+
+.sort-button {
+  width: 100%;
+  height: auto;
+  display: inline-flex;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #3b4556;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: left;
+}
+
+.sort-button:hover {
+  color: #1f6feb;
+}
+
+.website-link {
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 @media (max-width: 920px) {
