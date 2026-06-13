@@ -1,11 +1,17 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import L from "leaflet";
+import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 import {
   buildSearchInput,
+  getBusinessMapPoints,
+  getInitialSelectedBusinessId,
   getNextResultSort,
   getProgressPercent,
   getPrimaryTaskAction,
   getResultPhoneDisplay,
+  getSelectedRowScrollTop,
   getTaskStatusLabel,
   stageOutcomeLabel,
   taskStatusFromJobControl,
@@ -19,6 +25,8 @@ import {
   type StageLogEvent,
   type TaskStatus,
 } from "./taskControls";
+
+const defaultMapCenter: [number, number] = [41.3874, 2.1686];
 
 const pipelineStages = [
   "构造检索",
@@ -64,11 +72,18 @@ export default function App() {
     sortBy: "scraped_at",
     sortDir: "desc",
   });
+  const [selectedBusinessId, setSelectedBusinessId] = useState<number | null>(
+    null,
+  );
   const [isResultLoading, setIsResultLoading] = useState(false);
   const [message, setMessage] = useState("等待输入搜索条件");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const resultTableRef = useRef<HTMLDivElement | null>(null);
   const primaryAction = useMemo(() => getPrimaryTaskAction(status), [status]);
   const progressPercent = progress ? getProgressPercent(progress) : 0;
+  const mapPoints = useMemo(() => getBusinessMapPoints(results), [results]);
+  const selectedMapPoint =
+    mapPoints.find((point) => point.id === selectedBusinessId) ?? null;
 
   const updateDraft = <Key extends keyof SearchFormDraft>(
     key: Key,
@@ -163,6 +178,7 @@ export default function App() {
       setProgress(null);
       setStageLogs([]);
       setResults([]);
+      setSelectedBusinessId(null);
       return;
     }
 
@@ -231,6 +247,29 @@ export default function App() {
     };
   }, [activeJob?.job_id, resultFilter, resultSort.sortBy, resultSort.sortDir]);
 
+  useEffect(() => {
+    setSelectedBusinessId((current) =>
+      getInitialSelectedBusinessId(results, current),
+    );
+  }, [results]);
+
+  useEffect(() => {
+    if (selectedBusinessId === null || !resultTableRef.current) {
+      return;
+    }
+
+    const container = resultTableRef.current;
+    const row = container.querySelector<HTMLTableRowElement>(
+      `tr[data-business-id="${selectedBusinessId}"]`,
+    );
+
+    if (!row) {
+      return;
+    }
+
+    container.scrollTop = getSelectedRowScrollTop(container, row);
+  }, [selectedBusinessId]);
+
   const updateResultSort = (sortBy: ResultSortField) => {
     setResultSort((current) => getNextResultSort(current, sortBy));
   };
@@ -293,7 +332,40 @@ export default function App() {
 
       <section className="workspace">
         <div className="map-panel">
-          <div className="map-placeholder">Leaflet 地图区域</div>
+          <MapContainer
+            className="business-map"
+            center={defaultMapCenter}
+            zoom={12}
+            scrollWheelZoom
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+            <MapViewport points={mapPoints} selectedPoint={selectedMapPoint} />
+            {mapPoints.map((point) => (
+              <Marker
+                key={point.id}
+                position={[point.lat, point.lng]}
+                icon={businessMarkerIcon(point.id === selectedBusinessId)}
+                eventHandlers={{
+                  click: () => setSelectedBusinessId(point.id),
+                }}
+              >
+                <Popup>
+                  <strong>{point.name}</strong>
+                  {point.address ? <p>{point.address}</p> : null}
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+          <div className="map-status">
+            {activeJob
+              ? mapPoints.length > 0
+                ? `${mapPoints.length} 个坐标点`
+                : "当前结果暂无可用坐标"
+              : "启动任务后显示 OSM 标记点"}
+          </div>
         </div>
         <div className="side-panel">
           <section className="panel status-panel" aria-live="polite">
@@ -416,7 +488,7 @@ export default function App() {
               </label>
             </div>
             {activeJob && results.length > 0 ? (
-              <div className="result-table-wrap">
+              <div className="result-table-wrap" ref={resultTableRef}>
                 <table className="result-table">
                   <thead>
                     <tr>
@@ -460,7 +532,21 @@ export default function App() {
                   </thead>
                   <tbody>
                     {results.map((row) => (
-                      <tr key={row.id}>
+                      <tr
+                        key={row.id}
+                        data-business-id={row.id}
+                        className={
+                          row.id === selectedBusinessId ? "is-selected" : undefined
+                        }
+                        tabIndex={0}
+                        onClick={() => setSelectedBusinessId(row.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            setSelectedBusinessId(row.id);
+                          }
+                        }}
+                      >
                         <td>
                           <a href={row.source_url} target="_blank" rel="noreferrer">
                             {row.name}
@@ -502,4 +588,47 @@ export default function App() {
 
 function sortMark(sort: ResultSortState) {
   return sort.sortDir === "asc" ? " ↑" : " ↓";
+}
+
+function MapViewport({
+  points,
+  selectedPoint,
+}: {
+  points: ReturnType<typeof getBusinessMapPoints>;
+  selectedPoint: ReturnType<typeof getBusinessMapPoints>[number] | null;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (selectedPoint) {
+      map.setView([selectedPoint.lat, selectedPoint.lng], Math.max(map.getZoom(), 14), {
+        animate: true,
+      });
+      return;
+    }
+
+    if (points.length === 1) {
+      map.setView([points[0].lat, points[0].lng], 14, { animate: true });
+      return;
+    }
+
+    if (points.length > 1) {
+      map.fitBounds(
+        points.map((point) => [point.lat, point.lng] as [number, number]),
+        { maxZoom: 14, padding: [32, 32] },
+      );
+    }
+  }, [map, points, selectedPoint]);
+
+  return null;
+}
+
+function businessMarkerIcon(selected: boolean) {
+  return L.divIcon({
+    className: selected ? "business-marker is-selected" : "business-marker",
+    html: "<span></span>",
+    iconSize: selected ? [22, 22] : [16, 16],
+    iconAnchor: selected ? [11, 11] : [8, 8],
+    popupAnchor: [0, -10],
+  });
 }

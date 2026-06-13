@@ -51,6 +51,24 @@ export type BusinessResultRow = {
   scraped_at: string | null;
 };
 
+export type BusinessMapPoint = {
+  id: number;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+};
+
+export type ScrollContainerMetrics = {
+  scrollTop: number;
+  clientHeight: number;
+};
+
+export type RowMetrics = {
+  offsetTop: number;
+  offsetHeight: number;
+};
+
 export type ResultSortField = "name" | "phone" | "address" | "scraped_at";
 export type ResultSortDirection = "asc" | "desc";
 
@@ -167,4 +185,60 @@ export function getNextResultSort(
 
 export function getResultPhoneDisplay(row: BusinessResultRow): string {
   return row.phone?.trim() || "未采集";
+}
+
+export function getBusinessMapPoints(
+  rows: BusinessResultRow[],
+): BusinessMapPoint[] {
+  return rows
+    .filter(
+      (row): row is BusinessResultRow & { lat: number; lng: number } =>
+        typeof row.lat === "number" &&
+        typeof row.lng === "number" &&
+        Number.isFinite(row.lat) &&
+        Number.isFinite(row.lng) &&
+        row.lat >= -90 &&
+        row.lat <= 90 &&
+        row.lng >= -180 &&
+        row.lng <= 180,
+    )
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      address: row.address,
+      lat: row.lat,
+      lng: row.lng,
+    }));
+}
+
+export function getInitialSelectedBusinessId(
+  rows: BusinessResultRow[],
+  currentId: number | null,
+): number | null {
+  const points = getBusinessMapPoints(rows);
+
+  if (currentId !== null && points.some((point) => point.id === currentId)) {
+    return currentId;
+  }
+
+  return points[0]?.id ?? null;
+}
+
+export function getSelectedRowScrollTop(
+  container: ScrollContainerMetrics,
+  row: RowMetrics,
+): number {
+  const visibleTop = container.scrollTop;
+  const visibleBottom = visibleTop + container.clientHeight;
+  const rowTop = row.offsetTop;
+  const rowBottom = rowTop + row.offsetHeight;
+
+  if (rowTop >= visibleTop && rowBottom <= visibleBottom) {
+    return container.scrollTop;
+  }
+
+  return Math.max(
+    0,
+    rowTop - Math.round((container.clientHeight - row.offsetHeight) / 2),
+  );
 }

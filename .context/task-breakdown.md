@@ -199,6 +199,7 @@
 - 输入：businesses 中的 lat/lng、表格选中行。
 - 输出：OSM 底图、商家 marker、选中联动高亮。
 - DoD（可自检的完成定义）：无坐标商家不崩溃；点击表格行能高亮地图点；点击 marker 能定位表格行。
+- 实现备注：已接入 `leaflet` / `react-leaflet`，结果表格消费同一份 `BusinessResultRow` 数据；`getBusinessMapPoints` 过滤无效/缺失坐标；表格行与 marker 共享 `selectedBusinessId`，点击任一侧都会高亮选中状态，marker 点击还会把对应表格行滚动到可见区域并让地图定位到对应坐标。
 - 明确不做：不使用 Google Maps JS API，不要求街景能力。
 - 规模（S·M·L）：M
 

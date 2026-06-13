@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildSearchInput,
+  getBusinessMapPoints,
+  getInitialSelectedBusinessId,
   getProgressPercent,
   getPrimaryTaskAction,
   stageOutcomeLabel,
+  getSelectedRowScrollTop,
   getTaskStatusLabel,
   getNextResultSort,
   getResultPhoneDisplay,
@@ -138,4 +141,112 @@ test("business result phone display stays textual", () => {
 
   assert.equal(getResultPhoneDisplay(row), "+34600123456");
   assert.equal(getResultPhoneDisplay({ ...row, phone: null }), "未采集");
+});
+
+test("business map points only include valid coordinates", () => {
+  const rows: BusinessResultRow[] = [
+    {
+      id: 1,
+      job_id: 7,
+      name: "Alpha Shop",
+      phone: null,
+      address: "Barcelona",
+      lat: 41.390205,
+      lng: 2.154007,
+      website: null,
+      source_url: "https://example.test/alpha",
+      scraped_at: null,
+    },
+    {
+      id: 2,
+      job_id: 7,
+      name: "No Coordinate",
+      phone: null,
+      address: null,
+      lat: null,
+      lng: 2.154007,
+      website: null,
+      source_url: "https://example.test/missing",
+      scraped_at: null,
+    },
+    {
+      id: 3,
+      job_id: 7,
+      name: "Invalid Latitude",
+      phone: null,
+      address: null,
+      lat: 120,
+      lng: 2.154007,
+      website: null,
+      source_url: "https://example.test/invalid",
+      scraped_at: null,
+    },
+  ];
+
+  assert.deepEqual(getBusinessMapPoints(rows), [
+    {
+      id: 1,
+      name: "Alpha Shop",
+      address: "Barcelona",
+      lat: 41.390205,
+      lng: 2.154007,
+    },
+  ]);
+});
+
+test("initial selected business prefers the current valid selection", () => {
+  const rows: BusinessResultRow[] = [
+    {
+      id: 1,
+      job_id: 7,
+      name: "Alpha Shop",
+      phone: null,
+      address: null,
+      lat: 41.390205,
+      lng: 2.154007,
+      website: null,
+      source_url: "https://example.test/alpha",
+      scraped_at: null,
+    },
+    {
+      id: 2,
+      job_id: 7,
+      name: "Beta Shop",
+      phone: null,
+      address: null,
+      lat: 41.397158,
+      lng: 2.160873,
+      website: null,
+      source_url: "https://example.test/beta",
+      scraped_at: null,
+    },
+  ];
+
+  assert.equal(getInitialSelectedBusinessId(rows, 2), 2);
+  assert.equal(getInitialSelectedBusinessId(rows, 99), 1);
+  assert.equal(getInitialSelectedBusinessId([], 2), null);
+});
+
+test("selected row scroll target keeps visible rows stable and centers hidden rows", () => {
+  assert.equal(
+    getSelectedRowScrollTop(
+      { scrollTop: 100, clientHeight: 220 },
+      { offsetTop: 150, offsetHeight: 40 },
+    ),
+    100,
+  );
+  assert.equal(
+    getSelectedRowScrollTop(
+      { scrollTop: 0, clientHeight: 220 },
+      { offsetTop: 420, offsetHeight: 40 },
+    ),
+    330,
+  );
+  assert.equal(
+    getSelectedRowScrollTop(
+      { scrollTop: 180, clientHeight: 220 },
+      { offsetTop: 20, offsetHeight: 40 },
+    ),
+    0,
+  );
 });

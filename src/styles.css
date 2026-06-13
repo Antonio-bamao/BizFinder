@@ -138,19 +138,64 @@ a:hover {
 }
 
 .map-panel {
+  position: relative;
   min-height: 0;
   padding: 16px;
 }
 
-.map-placeholder {
+.business-map {
   height: 100%;
   min-height: 520px;
+  border-radius: 8px;
+  border: 1px solid #c8d0dc;
+  background: #eef3f8;
+  overflow: hidden;
+}
+
+.map-status {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  z-index: 500;
+  display: inline-grid;
+  min-height: 32px;
+  place-items: center;
+  padding: 0 12px;
+  border: 1px solid #dbe1ea;
+  border-radius: 8px;
+  color: #3b4556;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 8px 18px rgba(23, 32, 51, 0.12);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.business-marker {
   display: grid;
   place-items: center;
-  border: 1px dashed #9aa7ba;
-  border-radius: 8px;
-  color: #667085;
-  background: #eef3f8;
+  border-radius: 999px;
+  background: rgba(31, 111, 235, 0.18);
+}
+
+.business-marker span {
+  width: 10px;
+  height: 10px;
+  display: block;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #1f6feb;
+  box-shadow: 0 4px 10px rgba(23, 32, 51, 0.28);
+}
+
+.business-marker.is-selected {
+  background: rgba(20, 125, 100, 0.22);
+}
+
+.business-marker.is-selected span {
+  width: 14px;
+  height: 14px;
+  background: #147d64;
+  box-shadow: 0 0 0 4px rgba(20, 125, 100, 0.22);
 }
 
 .side-panel {
@@ -438,6 +483,19 @@ a:hover {
   border-bottom: 0;
 }
 
+.result-table tbody tr {
+  cursor: pointer;
+}
+
+.result-table tbody tr:hover td,
+.result-table tbody tr:focus td {
+  background: #f3f7fc;
+}
+
+.result-table tbody tr.is-selected td {
+  background: #e9f5f1;
+}
+
 .result-table td {
   color: #3b4556;
   overflow-wrap: anywhere;
@@ -494,5 +552,9 @@ a:hover {
   .side-panel {
     padding: 0 16px 16px;
     border-left: 0;
+  }
+
+  .map-panel {
+    min-height: 420px;
   }
 }

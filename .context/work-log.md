@@ -211,3 +211,10 @@
 - 结果：M4 右侧结果面板已从占位文案升级为真实数据表；电话字段仍按字符串展示，不做数字转换，避免科学计数法。
 - 验证：cargo test --test m4_job_commands 7 个测试通过；npm test 8 个测试通过；npm run build 通过；Browser 检查桌面/手机视口无横向溢出且控制台无 error/warning。
 - 下一步：继续把结果表与 Leaflet/OSM 标记联动，或补 Excel/CSV 导出。
+
+## 2026-06-13 19:48｜完成 M4 Leaflet 地图与表格联动
+- 目标：完成 Leaflet + OSM 地图标记点 + 表格联动高亮。
+- 动作：按 TDD 为前端结果模型新增坐标过滤、默认选中与表格定位 helper；安装 `leaflet`、`react-leaflet` 和类型依赖；将左侧地图占位替换为 OSM 底图、自定义商家 marker、地图状态条；表格行与 marker 共享选中状态，点击任一侧会高亮，marker 点击会把对应表格行滚动到可见区域并定位地图；同步 current-status 与 task-breakdown。
+- 结果：M4 地图卡已完成；无坐标/无效坐标商家会被过滤，不影响表格；OSM marker 与结果表格已能双向联动。
+- 验证：新增 taskControls 测试先红后绿；`npm test` 11 个测试通过；`npm run build` 通过；Browser 桌面和 390px 移动视口均确认 Leaflet 容器与 OSM tiles 加载，控制台无 error/warning，无横向溢出。
+- 下一步：按看板继续 M4 街景/实景查看，或进入 M5 CSV/Excel 导出。
