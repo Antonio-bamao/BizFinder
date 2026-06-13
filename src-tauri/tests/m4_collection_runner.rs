@@ -5,8 +5,9 @@ use bizfinder_core::db::create_job_with_pool;
 use bizfinder_core::domain::{Business, PlaceRef, SearchInput, StageError};
 use bizfinder_core::pipeline::runner::{
     run_collection_job_with_persistent_pipeline, run_collection_job_with_pipeline,
-    CollectionPipeline, PersistentCollectionPipeline,
+    run_collection_job_with_pipeline_and_quota, CollectionPipeline, PersistentCollectionPipeline,
 };
+use bizfinder_core::quota::{QuotaClient, QuotaDecision, QuotaReservation};
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
 
 #[tokio::test]
@@ -95,6 +96,83 @@ async fn collection_runner_fails_job_and_logs_stage_error() {
 }
 
 #[tokio::test]
+async fn collection_runner_confirms_only_inserted_businesses_with_phone_and_releases_the_rest() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = create_job_with_pool(&pool, &input)
+        .await
+        .expect("create job");
+    sqlx::query("UPDATE jobs SET status = 'running' WHERE id = ?")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("start job");
+    let duplicate = business_with_phone("Business 1", "Address 1", "+34600000001");
+    sqlx::query(
+        r#"
+INSERT INTO businesses (
+  job_id, name, phone, address, source_url, scraped_at
+) VALUES (?, ?, ?, ?, ?, datetime('now'))
+"#,
+    )
+    .bind(job_id)
+    .bind(&duplicate.name)
+    .bind(&duplicate.phone)
+    .bind(&duplicate.address)
+    .bind(&duplicate.source_url)
+    .execute(&pool)
+    .await
+    .expect("insert duplicate");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::mixed_phone_results();
+    let quota = RecordingQuotaClient::default();
+
+    run_collection_job_with_pipeline_and_quota(&pool, &log_file, job_id, &input, &pipeline, &quota)
+        .await
+        .expect("run job");
+
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "confirm:reservation-1:0:confirmed_phone",
+            "release:reservation-1:1:duplicate_or_empty_phone"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = create_job_with_pool(&pool, &input)
+        .await
+        .expect("create job");
+    sqlx::query("UPDATE jobs SET status = 'running' WHERE id = ?")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("start job");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::open_detail_failure();
+    let quota = RecordingQuotaClient::default();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("runner fails");
+
+    assert!(matches!(error, StageError::Timeout(_)));
+    assert_eq!(
+        quota.events(),
+        ["reserve:2", "release:reservation-1:0:stage_failed"]
+    );
+}
+
+#[tokio::test]
 async fn persistent_collection_runner_reuses_one_session_for_all_browser_stages() {
     let pool = test_pool().await;
     let input = search_input();
@@ -133,15 +211,41 @@ async fn persistent_collection_runner_reuses_one_session_for_all_browser_stages(
 #[derive(Debug)]
 struct FakePipeline {
     fail_scroll: bool,
+    fail_open_index: Option<usize>,
+    with_phone: bool,
 }
 
 impl FakePipeline {
     fn success() -> Self {
-        Self { fail_scroll: false }
+        Self {
+            fail_scroll: false,
+            fail_open_index: None,
+            with_phone: false,
+        }
     }
 
     fn scroll_failure() -> Self {
-        Self { fail_scroll: true }
+        Self {
+            fail_scroll: true,
+            fail_open_index: None,
+            with_phone: false,
+        }
+    }
+
+    fn mixed_phone_results() -> Self {
+        Self {
+            fail_scroll: false,
+            fail_open_index: None,
+            with_phone: true,
+        }
+    }
+
+    fn open_detail_failure() -> Self {
+        Self {
+            fail_scroll: false,
+            fail_open_index: Some(0),
+            with_phone: true,
+        }
     }
 }
 
@@ -175,11 +279,15 @@ impl CollectionPipeline for FakePipeline {
         }
     }
 
-    fn open_detail(
-        &self,
-        _place: &PlaceRef,
-    ) -> impl Future<Output = Result<(), StageError>> + Send {
-        async { Ok(()) }
+    fn open_detail(&self, place: &PlaceRef) -> impl Future<Output = Result<(), StageError>> + Send {
+        let should_fail = self.fail_open_index == Some(place.index);
+        async move {
+            if should_fail {
+                Err(StageError::Timeout("detail panel".to_string()))
+            } else {
+                Ok(())
+            }
+        }
     }
 
     fn extract_detail(
@@ -187,13 +295,82 @@ impl CollectionPipeline for FakePipeline {
         place: &PlaceRef,
     ) -> impl Future<Output = Result<Business, StageError>> + Send {
         let place = place.clone();
+        let with_phone = self.with_phone;
         async move {
             let mut business = Business::from_scraped(
                 format!("Business {}", place.index),
                 place.detail_url.clone(),
             )?;
             business.address = Some(format!("Address {}", place.index));
+            if with_phone && place.index == 0 {
+                business.phone = Some("+34600000000".to_string());
+            }
             Ok(business)
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct RecordingQuotaClient {
+    events: Arc<Mutex<Vec<String>>>,
+}
+
+impl RecordingQuotaClient {
+    fn events(&self) -> Vec<String> {
+        self.events.lock().expect("events").clone()
+    }
+}
+
+impl QuotaClient for RecordingQuotaClient {
+    fn reserve(
+        &self,
+        target_count: u16,
+    ) -> impl Future<Output = Result<QuotaReservation, StageError>> + Send {
+        let events = self.events.clone();
+        async move {
+            events
+                .lock()
+                .expect("events")
+                .push(format!("reserve:{target_count}"));
+            Ok(QuotaReservation {
+                id: "reservation-1".to_string(),
+                reserved_count: target_count,
+                remaining_balance: Some(98),
+            })
+        }
+    }
+
+    fn confirm(
+        &self,
+        reservation_id: &str,
+        place_index: usize,
+        decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        let events = self.events.clone();
+        let reservation_id = reservation_id.to_string();
+        async move {
+            events.lock().expect("events").push(format!(
+                "confirm:{reservation_id}:{place_index}:{}",
+                decision.as_str()
+            ));
+            Ok(())
+        }
+    }
+
+    fn release(
+        &self,
+        reservation_id: &str,
+        place_index: usize,
+        decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        let events = self.events.clone();
+        let reservation_id = reservation_id.to_string();
+        async move {
+            events.lock().expect("events").push(format!(
+                "release:{reservation_id}:{place_index}:{}",
+                decision.as_str()
+            ));
+            Ok(())
         }
     }
 }
@@ -342,4 +519,12 @@ fn place(index: usize) -> PlaceRef {
         title: format!("Place {index}"),
         detail_url: format!("https://www.google.com/maps/place/{index}"),
     }
+}
+
+fn business_with_phone(name: &str, address: &str, phone: &str) -> Business {
+    let mut business =
+        Business::from_scraped(name, format!("https://example.test/{name}")).expect("business");
+    business.address = Some(address.to_string());
+    business.phone = Some(phone.to_string());
+    business
 }

@@ -5,6 +5,7 @@ pub mod environment;
 pub mod logging;
 pub mod paths;
 pub mod pipeline;
+pub mod quota;
 
 use commands::{
     export_business_results_csv, export_business_results_xlsx, get_job_progress,

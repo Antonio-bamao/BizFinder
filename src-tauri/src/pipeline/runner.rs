@@ -5,7 +5,7 @@ use chrono::Utc;
 use sqlx::SqlitePool;
 
 use crate::db::{transition_job_status_with_pool, upsert_business_with_pool};
-use crate::domain::{Business, JobStatus, PlaceRef, SearchInput, StageError};
+use crate::domain::{Business, JobStatus, PlaceRef, SearchInput, StageError, UpsertOutcome};
 use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
 use crate::logging::{append_stage_event, StageEvent, StageOutcome};
 use crate::paths::AppPaths;
@@ -23,6 +23,7 @@ use crate::pipeline::resume::place_cursor;
 use crate::pipeline::{
     build_search_url, extract_detail, load_page, load_page_visible, open_detail, scroll_results,
 };
+use crate::quota::{QuotaClient, QuotaDecision, QuotaReservation};
 
 pub trait CollectionPipeline {
     fn build_search_url(
@@ -237,6 +238,28 @@ pub async fn run_collection_job(
     run_collection_job_with_persistent_pipeline(pool, log_file, job_id, input, &pipeline).await
 }
 
+pub async fn run_collection_job_with_quota_reservation(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    let options = browser_options_for_runner(log_file, job_id, input)?;
+    let pipeline = DefaultPersistentCollectionPipeline::new(options);
+    run_collection_job_with_persistent_pipeline_and_quota_reservation(
+        pool,
+        log_file,
+        job_id,
+        input,
+        &pipeline,
+        quota,
+        reservation,
+    )
+    .await
+}
+
 pub async fn run_collection_job_with_pipeline(
     pool: &SqlitePool,
     log_file: &Path,
@@ -252,6 +275,50 @@ pub async fn run_collection_job_with_pipeline(
     result
 }
 
+pub async fn run_collection_job_with_pipeline_and_quota(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl CollectionPipeline,
+    quota: &impl QuotaClient,
+) -> Result<(), StageError> {
+    let result = run_collection_job_with_pipeline_and_quota_inner(
+        pool, log_file, job_id, input, pipeline, quota,
+    )
+    .await;
+    if let Err(error) = &result {
+        fail_collection_job(pool, job_id, error).await?;
+    }
+
+    result
+}
+
+async fn run_collection_job_with_pipeline_and_quota_inner(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl CollectionPipeline,
+    quota: &impl QuotaClient,
+) -> Result<(), StageError> {
+    let reservation = run_job_stage(log_file, job_id, "quota_reserve", None, || {
+        quota.reserve(input.target_count)
+    })
+    .await?;
+
+    run_collection_job_inner_with_quota(
+        pool,
+        log_file,
+        job_id,
+        input,
+        pipeline,
+        quota,
+        &reservation,
+    )
+    .await
+}
+
 pub async fn run_collection_job_with_persistent_pipeline(
     pool: &SqlitePool,
     log_file: &Path,
@@ -260,6 +327,32 @@ pub async fn run_collection_job_with_persistent_pipeline(
     pipeline: &impl PersistentCollectionPipeline,
 ) -> Result<(), StageError> {
     let result = run_collection_job_persistent_inner(pool, log_file, job_id, input, pipeline).await;
+    if let Err(error) = &result {
+        fail_collection_job(pool, job_id, error).await?;
+    }
+
+    result
+}
+
+pub async fn run_collection_job_with_persistent_pipeline_and_quota_reservation(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl PersistentCollectionPipeline,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    let result = run_collection_job_persistent_inner_with_quota(
+        pool,
+        log_file,
+        job_id,
+        input,
+        pipeline,
+        quota,
+        reservation,
+    )
+    .await;
     if let Err(error) = &result {
         fail_collection_job(pool, job_id, error).await?;
     }
@@ -401,6 +494,222 @@ async fn run_collection_job_inner(
 
     transition_job_status_with_pool(pool, job_id, JobStatus::Done, None, None).await?;
     Ok(())
+}
+
+async fn run_collection_job_inner_with_quota(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl CollectionPipeline,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    let url = run_job_stage(log_file, job_id, "build_search_url", None, || {
+        pipeline.build_search_url(input)
+    })
+    .await?;
+
+    run_job_stage(log_file, job_id, "load_page", None, || {
+        pipeline.load_page(&url, input.visible_browser)
+    })
+    .await?;
+
+    let places = run_job_stage(log_file, job_id, "scroll_results", None, || {
+        pipeline.scroll_results(usize::from(input.target_count))
+    })
+    .await?;
+
+    for place in places {
+        run_place_with_quota(
+            pool,
+            log_file,
+            job_id,
+            &place,
+            quota,
+            reservation,
+            || async {
+                run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
+                    pipeline.open_detail(&place)
+                })
+                .await?;
+
+                let business = run_job_stage(
+                    log_file,
+                    job_id,
+                    "extract_detail",
+                    Some(place.index),
+                    || pipeline.extract_detail(&place),
+                )
+                .await?;
+
+                run_job_stage(
+                    log_file,
+                    job_id,
+                    "save_business",
+                    Some(place.index),
+                    || async { upsert_business_with_pool(pool, job_id, &business).await },
+                )
+                .await
+                .map(|outcome| (business, outcome))
+            },
+        )
+        .await?;
+    }
+
+    transition_job_status_with_pool(pool, job_id, JobStatus::Done, None, None).await?;
+    Ok(())
+}
+
+async fn run_collection_job_persistent_inner_with_quota(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &impl PersistentCollectionPipeline,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError> {
+    let url = run_job_stage(log_file, job_id, "build_search_url", None, || {
+        pipeline.build_search_url(input)
+    })
+    .await?;
+
+    let session = run_job_stage(log_file, job_id, "load_page", None, || {
+        pipeline.open_session(&url, input.visible_browser)
+    })
+    .await?;
+
+    let run_result = run_collection_with_open_session_and_quota(
+        pool,
+        log_file,
+        job_id,
+        input,
+        pipeline,
+        &session,
+        quota,
+        reservation,
+    )
+    .await;
+    let close_result = pipeline.close_session(session).await;
+
+    match (run_result, close_result) {
+        (Ok(()), Ok(())) => {
+            transition_job_status_with_pool(pool, job_id, JobStatus::Done, None, None).await?;
+            Ok(())
+        }
+        (Err(error), _) => Err(error),
+        (Ok(()), Err(error)) => Err(error),
+    }
+}
+
+async fn run_collection_with_open_session_and_quota<P>(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+    pipeline: &P,
+    session: &P::Session,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+) -> Result<(), StageError>
+where
+    P: PersistentCollectionPipeline,
+{
+    let places = run_job_stage(log_file, job_id, "scroll_results", None, || {
+        pipeline.scroll_results(session, usize::from(input.target_count))
+    })
+    .await?;
+
+    for place in places {
+        run_place_with_quota(
+            pool,
+            log_file,
+            job_id,
+            &place,
+            quota,
+            reservation,
+            || async {
+                run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
+                    pipeline.open_detail(session, &place)
+                })
+                .await?;
+
+                let business = run_job_stage(
+                    log_file,
+                    job_id,
+                    "extract_detail",
+                    Some(place.index),
+                    || pipeline.extract_detail(session, &place),
+                )
+                .await?;
+
+                run_job_stage(
+                    log_file,
+                    job_id,
+                    "save_business",
+                    Some(place.index),
+                    || async { upsert_business_with_pool(pool, job_id, &business).await },
+                )
+                .await
+                .map(|outcome| (business, outcome))
+            },
+        )
+        .await?;
+    }
+
+    Ok(())
+}
+
+async fn run_place_with_quota<Fut>(
+    pool: &SqlitePool,
+    log_file: &Path,
+    job_id: i64,
+    place: &PlaceRef,
+    quota: &impl QuotaClient,
+    reservation: &QuotaReservation,
+    action: impl FnOnce() -> Fut,
+) -> Result<(), StageError>
+where
+    Fut: Future<Output = Result<(Business, UpsertOutcome), StageError>>,
+{
+    let place_result = action().await;
+
+    match place_result {
+        Ok((business, outcome)) => {
+            let has_phone = business
+                .phone
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|phone| !phone.is_empty());
+            let (stage, decision, confirm) =
+                if matches!(outcome, UpsertOutcome::Inserted) && has_phone {
+                    ("quota_confirm", QuotaDecision::ConfirmedPhone, true)
+                } else {
+                    ("quota_release", QuotaDecision::DuplicateOrEmptyPhone, false)
+                };
+
+            if confirm {
+                run_job_stage(log_file, job_id, stage, Some(place.index), || {
+                    quota.confirm(&reservation.id, place.index, decision)
+                })
+                .await?;
+            } else {
+                run_job_stage(log_file, job_id, stage, Some(place.index), || {
+                    quota.release(&reservation.id, place.index, decision)
+                })
+                .await?;
+            }
+            record_place_progress(pool, job_id, place.index).await
+        }
+        Err(error) => {
+            run_job_stage(log_file, job_id, "quota_release", Some(place.index), || {
+                quota.release(&reservation.id, place.index, QuotaDecision::StageFailed)
+            })
+            .await?;
+            Err(error)
+        }
+    }
 }
 
 pub fn pipeline_stage_log_file(paths: &AppPaths) -> PathBuf {

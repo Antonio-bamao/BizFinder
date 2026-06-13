@@ -186,6 +186,7 @@ fn stage_error_to_test_error(error: &StageError) -> StageError {
         StageError::ManualInterventionRequired(message) => {
             StageError::ManualInterventionRequired(message.clone())
         }
+        StageError::CloudQuota(message) => StageError::CloudQuota(message.clone()),
         StageError::NotImplemented(message) => StageError::NotImplemented(message.clone()),
     }
 }

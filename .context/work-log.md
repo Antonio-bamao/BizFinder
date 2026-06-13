@@ -253,3 +253,10 @@
 - 结果：用户可导出真实 `.xlsx` 文件；表头完整、首行冻结，列宽按内容自动估算，数值坐标保留小数格式；任务导出、筛选导出、全部导出使用不同文件名避免误覆盖。
 - 验证：`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_job_commands xlsx_export` 通过；`npm test` 前端 17 个测试与脚本 4 个测试通过；`npm run build` 通过。
 - 下一步：继续 M5 云端授权 / 额度客户端集成，或进入后续导出/测试验收任务。
+
+## 2026-06-13 21:10｜完成 M5 云端授权与额度客户端
+- 目标：完成云端授权 / 额度客户端集成：采集前校验并预占 → 成功落库确认扣除 → 失败/空电话释放。
+- 动作：按 TDD 新增启动层 quota 失败测试和 runner 额度决策测试；新增 `quota` 模块、`CloudQuotaClient` HTTP 契约、`StageError::CloudQuota`；`start_collection_job` 改为先预占再创建/启动 job；runner 对每条结果按 `Inserted + 有电话` 确认扣除，对重复、空电话和阶段失败释放预占；前端补云端额度错误文案和额度阶段中文日志名。
+- 结果：离线或缺少 `BIZFINDER_QUOTA_ENDPOINT` / `BIZFINDER_AUTH_TOKEN` 时不可开始新任务；本地只保存采集结果和进度，不做云端账本；扣费由云端 reservation/confirm/release 接口决定。
+- 验证：新增 Rust 目标测试先红后绿；`npm test` 前端 19 个测试与脚本 4 个测试通过。
+- 下一步：进入 M6 测试验收 + 打包，或补后端真实环境联调说明。

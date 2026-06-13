@@ -9,7 +9,8 @@ use crate::environment::{run_startup_checks_with_probe, StartupReport, StdSystem
 use crate::logging::StageEvent;
 use crate::paths::AppPaths;
 use crate::pipeline::resume::place_cursor;
-use crate::pipeline::runner::{pipeline_stage_log_file, run_collection_job};
+use crate::pipeline::runner::{pipeline_stage_log_file, run_collection_job_with_quota_reservation};
+use crate::quota::{CloudQuotaClient, QuotaClient, QuotaReservation};
 use rust_xlsxwriter::{Color, Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use sqlx::{
@@ -85,9 +86,22 @@ pub fn run_startup_checks() -> StartupReport {
 #[tauri::command]
 pub async fn start_collection_job(input: SearchInput) -> Result<JobControlState, StageError> {
     let pool = open_local_pool().await?;
-    let job = start_collection_job_with_pool(&pool, input.clone()).await?;
-    spawn_collection_runner(job.job_id, input);
+    let quota = CloudQuotaClient::from_env()?;
+    let (job, reservation) =
+        start_collection_job_with_quota_client(&pool, input.clone(), &quota).await?;
+    spawn_collection_runner(job.job_id, input, quota, reservation);
     Ok(job)
+}
+
+pub async fn start_collection_job_with_quota_client(
+    pool: &SqlitePool,
+    input: SearchInput,
+    quota: &impl QuotaClient,
+) -> Result<(JobControlState, QuotaReservation), StageError> {
+    input.validate()?;
+    let reservation = quota.reserve(input.target_count).await?;
+    let job = start_collection_job_with_pool(pool, input).await?;
+    Ok((job, reservation))
 }
 
 pub async fn start_collection_job_with_pool(
@@ -724,7 +738,12 @@ async fn open_local_pool() -> Result<SqlitePool, StageError> {
     Ok(pool)
 }
 
-fn spawn_collection_runner(job_id: i64, input: SearchInput) {
+fn spawn_collection_runner(
+    job_id: i64,
+    input: SearchInput,
+    quota: CloudQuotaClient,
+    reservation: QuotaReservation,
+) {
     tauri::async_runtime::spawn(async move {
         let paths = AppPaths::default_local();
         let pool = match open_local_pool().await {
@@ -741,7 +760,16 @@ fn spawn_collection_runner(job_id: i64, input: SearchInput) {
         };
         let log_file = pipeline_stage_log_file(&paths);
 
-        if let Err(error) = run_collection_job(&pool, &log_file, job_id, &input).await {
+        if let Err(error) = run_collection_job_with_quota_reservation(
+            &pool,
+            &log_file,
+            job_id,
+            &input,
+            &quota,
+            &reservation,
+        )
+        .await
+        {
             let error_message = error.to_string();
             tracing::warn!(
                 job_id,

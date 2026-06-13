@@ -16,8 +16,10 @@ import {
   getPrimaryTaskAction,
   getResultPhoneDisplay,
   getSelectedRowScrollTop,
+  getStageLabel,
   getStreetViewApiKey,
   getStreetViewTarget,
+  getStageErrorMessage,
   getTaskStatusLabel,
   getXlsxExportMessage,
   stageOutcomeLabel,
@@ -47,30 +49,15 @@ type StreetViewStatus =
   | "error";
 
 const pipelineStages = [
+  "额度预占",
   "构造检索",
   "加载页面",
   "滚动加载",
   "点击详情",
   "解析字段",
   "落库",
+  "确认/释放",
 ];
-
-function stageErrorMessage(error: unknown) {
-  if (typeof error === "string") {
-    return error;
-  }
-
-  if (error && typeof error === "object" && "Validation" in error) {
-    const validation = (error as { Validation: string }).Validation;
-    return `输入校验失败：${validation}`;
-  }
-
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return "操作失败，请查看日志";
-}
 
 export default function App() {
   const [draft, setDraft] = useState<SearchFormDraft>({
@@ -168,7 +155,7 @@ export default function App() {
         setMessage("任务已暂停，断点已保留");
       } catch (error) {
         setStatus("failed");
-        setMessage(stageErrorMessage(error));
+        setMessage(getStageErrorMessage(error));
       } finally {
         setIsSubmitting(false);
       }
@@ -197,7 +184,7 @@ export default function App() {
         );
       } catch (error) {
         setStatus("failed");
-        setMessage(stageErrorMessage(error));
+        setMessage(getStageErrorMessage(error));
       } finally {
         setIsSubmitting(false);
       }
@@ -222,7 +209,7 @@ export default function App() {
       void refreshJobHistory();
     } catch (error) {
       setStatus("failed");
-      setMessage(stageErrorMessage(error));
+      setMessage(getStageErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -241,7 +228,7 @@ export default function App() {
         }
       } catch (error) {
         if (!cancelled) {
-          setMessage(`任务历史刷新失败：${stageErrorMessage(error)}`);
+          setMessage(`任务历史刷新失败：${getStageErrorMessage(error)}`);
         }
       }
     };
@@ -312,7 +299,7 @@ export default function App() {
         void refreshJobHistory();
       } catch (error) {
         if (!cancelled) {
-          setMessage(`进度刷新失败：${stageErrorMessage(error)}`);
+          setMessage(`进度刷新失败：${getStageErrorMessage(error)}`);
         }
       } finally {
         if (!cancelled) {
@@ -416,7 +403,7 @@ export default function App() {
       });
       setMessage(getCsvExportMessage(exported));
     } catch (error) {
-      setMessage(`CSV 导出失败：${stageErrorMessage(error)}`);
+      setMessage(`CSV 导出失败：${getStageErrorMessage(error)}`);
     } finally {
       setIsExportingCsv(false);
     }
@@ -438,7 +425,7 @@ export default function App() {
       });
       setMessage(getXlsxExportMessage(exported, scope));
     } catch (error) {
-      setMessage(`Excel 导出失败：${stageErrorMessage(error)}`);
+      setMessage(`Excel 导出失败：${getStageErrorMessage(error)}`);
     } finally {
       setXlsxExportScope(null);
     }
@@ -642,7 +629,7 @@ export default function App() {
                       {stageOutcomeLabel(event.outcome)}
                     </span>
                     <div>
-                      <strong>{event.stage}</strong>
+                      <strong>{getStageLabel(event.stage)}</strong>
                       <p>
                         {event.place_index === null
                           ? "任务级事件"

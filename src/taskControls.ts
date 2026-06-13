@@ -210,6 +210,53 @@ export function stageOutcomeLabel(outcome: string): string {
   }
 }
 
+export function getStageLabel(stage: string): string {
+  switch (stage) {
+    case "quota_reserve":
+      return "额度预占";
+    case "build_search_url":
+      return "构造检索";
+    case "load_page":
+      return "加载页面";
+    case "scroll_results":
+      return "滚动加载";
+    case "open_detail":
+      return "点击详情";
+    case "extract_detail":
+      return "解析字段";
+    case "save_business":
+      return "落库";
+    case "quota_confirm":
+      return "确认扣除";
+    case "quota_release":
+      return "释放预占";
+    default:
+      return stage;
+  }
+}
+
+export function getStageErrorMessage(error: unknown): string {
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (error && typeof error === "object" && "Validation" in error) {
+    const validation = (error as { Validation: string }).Validation;
+    return `输入校验失败：${validation}`;
+  }
+
+  if (error && typeof error === "object" && "CloudQuota" in error) {
+    const cloudQuota = (error as { CloudQuota: string }).CloudQuota;
+    return `云端授权/额度失败：${cloudQuota}`;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return "操作失败，请查看日志";
+}
+
 export function getNextResultSort(
   current: ResultSortState,
   sortBy: ResultSortField,

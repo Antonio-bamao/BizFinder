@@ -160,6 +160,8 @@ pub enum StageError {
     Storage(String),
     #[error("manual intervention required: {0}")]
     ManualInterventionRequired(String),
+    #[error("cloud quota error: {0}")]
+    CloudQuota(String),
     #[error("not implemented: {0}")]
     NotImplemented(String),
 }
@@ -175,6 +177,7 @@ impl StageError {
             Self::Parse(_) => "parse",
             Self::Storage(_) => "storage",
             Self::ManualInterventionRequired(_) => "manual_intervention_required",
+            Self::CloudQuota(_) => "cloud_quota",
             Self::NotImplemented(_) => "not_implemented",
         }
     }

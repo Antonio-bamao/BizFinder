@@ -15,6 +15,8 @@ import {
   getSelectedRowScrollTop,
   getStreetViewApiKey,
   getStreetViewTarget,
+  getStageErrorMessage,
+  getStageLabel,
   getTaskStatusLabel,
   getNextResultSort,
   getResultPhoneDisplay,
@@ -118,6 +120,21 @@ test("stage outcome labels are user facing", () => {
   assert.equal(stageOutcomeLabel("success"), "成功");
   assert.equal(stageOutcomeLabel("error"), "错误");
   assert.equal(stageOutcomeLabel("skipped"), "跳过");
+});
+
+test("stage labels include cloud quota stages", () => {
+  assert.equal(getStageLabel("quota_reserve"), "额度预占");
+  assert.equal(getStageLabel("quota_confirm"), "确认扣除");
+  assert.equal(getStageLabel("quota_release"), "释放预占");
+});
+
+test("stage error message explains cloud quota failures", () => {
+  assert.equal(
+    getStageErrorMessage({
+      CloudQuota: "BIZFINDER_QUOTA_ENDPOINT and BIZFINDER_AUTH_TOKEN are required",
+    }),
+    "云端授权/额度失败：BIZFINDER_QUOTA_ENDPOINT and BIZFINDER_AUTH_TOKEN are required",
+  );
 });
 
 test("result sort toggles direction on the same field", () => {

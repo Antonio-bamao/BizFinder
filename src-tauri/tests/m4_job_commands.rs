@@ -3,10 +3,14 @@ use bizfinder_core::commands::{
     get_job_progress_with_pool, list_business_results_with_pool, list_job_history_with_pool,
     list_recent_stage_events_from_file, pause_collection_job_with_pool,
     resume_collection_job_with_pool, start_collection_job_with_pool,
+    start_collection_job_with_quota_client,
 };
 use bizfinder_core::domain::SearchInput;
+use bizfinder_core::domain::StageError;
 use bizfinder_core::logging::{append_stage_event, StageEvent, StageOutcome};
+use bizfinder_core::quota::{QuotaClient, QuotaDecision, QuotaReservation};
 use sqlx::{sqlite::SqlitePoolOptions, SqlitePool};
+use std::future::Future;
 
 #[tokio::test]
 async fn start_collection_job_creates_running_job() {
@@ -29,6 +33,23 @@ async fn start_collection_job_creates_running_job() {
     assert_eq!(row.1, "camisetas de futbol");
     assert_eq!(row.2, "running");
     assert_eq!(row.3, 25);
+}
+
+#[tokio::test]
+async fn start_collection_job_rejects_cloud_quota_failure_before_creating_job() {
+    let pool = test_pool().await;
+    let quota = FailingQuotaClient;
+
+    let error = start_collection_job_with_quota_client(&pool, search_input(), &quota)
+        .await
+        .expect_err("quota failure");
+
+    assert!(matches!(error, StageError::CloudQuota(_)));
+    let job_count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM jobs")
+        .fetch_one(&pool)
+        .await
+        .expect("job count");
+    assert_eq!(job_count.0, 0);
 }
 
 #[tokio::test]
@@ -417,5 +438,35 @@ fn search_input() -> SearchInput {
         keyword: "camisetas de futbol".to_string(),
         target_count: 25,
         visible_browser: true,
+    }
+}
+
+#[derive(Debug)]
+struct FailingQuotaClient;
+
+impl QuotaClient for FailingQuotaClient {
+    fn reserve(
+        &self,
+        _target_count: u16,
+    ) -> impl Future<Output = Result<QuotaReservation, StageError>> + Send {
+        async { Err(StageError::CloudQuota("quota unavailable".to_string())) }
+    }
+
+    fn confirm(
+        &self,
+        _reservation_id: &str,
+        _place_index: usize,
+        _decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async { Ok(()) }
+    }
+
+    fn release(
+        &self,
+        _reservation_id: &str,
+        _place_index: usize,
+        _decision: QuotaDecision,
+    ) -> impl Future<Output = Result<(), StageError>> + Send {
+        async { Ok(()) }
     }
 }
