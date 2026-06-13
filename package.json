@@ -6,8 +6,9 @@
   "scripts": {
     "start": "tauri dev",
     "dev": "vite",
-    "test": "tsc -p tsconfig.test.json && node --test .tmp-test/taskControls.test.js",
+    "test": "tsc -p tsconfig.test.json && node --test .tmp-test/taskControls.test.js && node --test scripts/street-view-check.test.mjs",
     "build": "tsc && vite build",
+    "check:street-view": "node scripts/street-view-check.mjs --lat 41.390205 --lng 2.154007 --name \"Barcelona sample\"",
     "preview": "vite preview",
     "tauri": "tauri"
   },

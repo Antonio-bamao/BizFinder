@@ -225,3 +225,10 @@
 - 结果：第 26 行已完成为可选增强能力；Google Embed 配置缺失不会影响采集、表格或地图主流程；Mapillary 作为外部兜底路径保留。
 - 验证：新增 taskControls 测试先红后绿；`npm test` 14 个测试通过；`npm run build` 通过。
 - 下一步：按看板进入 M5 CSV 导出，或继续补 Excel 导出与任务历史。
+
+## 2026-06-13 20:02｜补街景配置检查脚本
+- 目标：在进入下一步前补一个可独立运行的街景配置检查脚本。
+- 动作：按 TDD 新增 `scripts/street-view-check.test.mjs`；新增 `scripts/street-view-check.mjs`，支持 `--lat`、`--lng`、`--name`、`--json` 参数，读取 `VITE_GOOGLE_MAPS_EMBED_API_KEY` 或 `VITE_GOOGLE_MAPS_API_KEY`，输出 Google Street View Embed URL 和 Mapillary fallback URL；新增 npm script `check:street-view`。
+- 结果：开发者可不启动前端即可确认街景 key 配置和兜底链接；未配置 Google key 时脚本正常输出缺配置状态，不阻塞主流程。
+- 验证：脚本测试先红后绿；`npm run check:street-view` 可输出巴塞罗那样例坐标的 Mapillary 兜底链接。
+- 下一步：开始 M5 CSV 导出。
