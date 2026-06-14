@@ -318,6 +318,12 @@ async fn insert_business(
     job_id: i64,
     business: &Business,
 ) -> Result<(), StageError> {
+    let phone = business
+        .phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|phone| !phone.is_empty());
+
     sqlx::query(
         r#"
 INSERT INTO businesses (
@@ -327,7 +333,7 @@ INSERT INTO businesses (
     )
     .bind(job_id)
     .bind(&business.name)
-    .bind(&business.phone)
+    .bind(phone)
     .bind(&business.phone_raw)
     .bind(&business.address)
     .bind(business.lat)

@@ -291,6 +291,7 @@
 - 输入：环境 probe fixture、SQLite fixture、任务游标。
 - 输出：边界行为测试结果。
 - DoD（可自检的完成定义）：超长路径/磁盘不足启动前失败；空电话不扣额度；重复商家不重复入库；kill/重启可续抓。
+- 实现备注：新增可注入 `browser_options_for_runner_with_probe`，分别验证超长托管路径和零可用磁盘在浏览器启动前返回 `StageError::Navigation`；空白电话在 SQLite 写入边界归一化为 `NULL` 且额度释放；跨任务无地址商家保持 Duplicate/Ignore；用同一 SQLite job + reservation 两次运行模拟进程重启，确认从 `last_cursor` 继续、不重新确认已完成条目、最终 `scraped_count` 与游标正确。
 - 明确不做：不覆盖真实云端扣费。
 - 规模（S·M·L）：M
 

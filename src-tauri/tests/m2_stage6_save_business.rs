@@ -63,6 +63,32 @@ async fn upsert_business_ignores_existing_name_address_pair_as_duplicate() {
 }
 
 #[tokio::test]
+async fn upsert_business_deduplicates_missing_address_across_jobs() {
+    let pool = test_pool().await;
+    let first_job_id = insert_job(&pool).await;
+    let second_job_id = insert_job(&pool).await;
+    let business = business("Addressless Football Shop", None);
+
+    let first = upsert_business_with_pool(&pool, first_job_id, &business)
+        .await
+        .expect("first upsert");
+    let second = upsert_business_with_pool(&pool, second_job_id, &business)
+        .await
+        .expect("second upsert");
+
+    assert!(matches!(first, UpsertOutcome::Inserted));
+    assert!(matches!(second, UpsertOutcome::Duplicate));
+
+    let rows: Vec<(i64,)> =
+        sqlx::query_as("SELECT job_id FROM businesses WHERE name = ? ORDER BY id")
+            .bind("Addressless Football Shop")
+            .fetch_all(&pool)
+            .await
+            .expect("business rows");
+    assert_eq!(rows, vec![(first_job_id,)]);
+}
+
+#[tokio::test]
 async fn upsert_business_maps_storage_errors() {
     let pool = test_pool().await;
     let business = business("Orphan Business", Some("Missing Job Street"));

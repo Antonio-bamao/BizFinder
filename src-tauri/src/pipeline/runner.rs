@@ -10,7 +10,9 @@ use crate::db::{
     upsert_business_with_pool,
 };
 use crate::domain::{Business, JobStatus, PlaceRef, SearchInput, StageError, UpsertOutcome};
-use crate::environment::{run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe};
+use crate::environment::{
+    run_startup_checks_with_probe, StartupCheckStatus, StdSystemProbe, SystemProbe,
+};
 use crate::logging::{append_stage_event, StageEvent, StageOutcome};
 use crate::paths::AppPaths;
 use crate::pipeline::browser::{
@@ -1028,7 +1030,17 @@ fn browser_options_for_runner(
     input: &SearchInput,
 ) -> Result<BrowserLaunchOptions, StageError> {
     let paths = AppPaths::default_local();
-    let startup = run_startup_checks_with_probe(&paths, &StdSystemProbe);
+    browser_options_for_runner_with_probe(&paths, &StdSystemProbe, log_file, job_id, input)
+}
+
+pub fn browser_options_for_runner_with_probe(
+    paths: &AppPaths,
+    probe: &impl SystemProbe,
+    log_file: &Path,
+    job_id: i64,
+    input: &SearchInput,
+) -> Result<BrowserLaunchOptions, StageError> {
+    let startup = run_startup_checks_with_probe(paths, probe);
     let chrome_executable = startup
         .chrome_path
         .clone()
@@ -1048,7 +1060,7 @@ fn browser_options_for_runner(
 
     Ok(BrowserLaunchOptions {
         chrome_executable,
-        profile_dir: paths.browser_profile_dir,
+        profile_dir: paths.browser_profile_dir.clone(),
         visible: input.visible_browser,
         navigation_timeout_secs: 30,
         diagnostics: Some(BrowserDiagnosticsConfig {

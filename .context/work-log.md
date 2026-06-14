@@ -274,3 +274,10 @@
 - 结果：M6 入口已明确：先补离线 parser/mock 集成测试，再做失败注入、边界、真实巴塞罗那验收和打包。
 - 验证：git push origin main 已成功；已读取 master-plan/current-status/task-breakdown/design/work-log；M6 计划已写入 docs/superpowers/plans/2026-06-14-m6-testing-packaging.md。
 - 下一步：执行 M6 首卡：单元测试 + mock 页面集成测试。
+
+## 2026-06-14 19:56｜完成 M6 边界测试与断点续抓验证
+- 目标：完成 M6 边界测试与断点续抓验证
+- 动作：在隔离 worktree 中按 TDD 新增 runner 启动环境可注入边界，覆盖超长路径和零可用磁盘；新增空白电话额度释放与 SQLite NULL 验证；补跨任务无地址重复去重；用两次 runner 调用模拟进程重启并验证 last_cursor 续抓。
+- 结果：超长路径和磁盘不足会在浏览器启动前返回 navigation；空白电话不扣额度且不再以空白字符串落库；重复商家不跨任务重复插入；重启后只处理游标之后的条目。
+- 验证：新测试先因缺少可注入启动边界、空白电话原样落库而红灯；修复后 `cargo fmt --check`、Rust 全量 `cargo test`、`.context` 校验和 `git diff --check` 均通过；真实 Google ignored smoke 未运行。
+- 下一步：提交 M6 边界测试分支，再进入失败注入或 mock HTML 集成覆盖。

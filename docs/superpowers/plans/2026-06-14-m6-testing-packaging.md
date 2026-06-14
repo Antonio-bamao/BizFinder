@@ -250,7 +250,7 @@ Expected: both test targets pass.
 - Modify: `src-tauri/tests/m2_stage6_save_business.rs`
 - Modify only if RED proves necessary: `src-tauri/src/environment.rs`, `src-tauri/src/db.rs`, `src-tauri/src/pipeline/runner.rs`
 
-- [ ] **Step 1: Add boundary tests**
+- [x] **Step 1: Add boundary tests**
 
 Cover:
 
@@ -265,7 +265,7 @@ assert_eq!(business.phone, None);
 assert!(matches!(second, UpsertOutcome::Duplicate));
 ```
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run:
 
@@ -275,11 +275,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m1_foundation --test m2
 
 Expected: any gap appears as a focused test failure.
 
-- [ ] **Step 3: Implement minimal fix**
+- [x] **Step 3: Implement minimal fix**
 
 Preserve the current duplicate-ignore policy and cloud quota rule: inserted businesses with no normalized phone are not confirmed as billable.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run:
 

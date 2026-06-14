@@ -145,6 +145,38 @@ INSERT INTO businesses (
 }
 
 #[tokio::test]
+async fn collection_runner_normalizes_whitespace_phone_to_null_and_releases_quota() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::whitespace_phone_result();
+    let quota = RecordingQuotaClient::default();
+
+    run_collection_job_with_pipeline_and_quota(&pool, &log_file, job_id, &input, &pipeline, &quota)
+        .await
+        .expect("run job");
+
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "release:reservation-1:0:duplicate_or_empty_phone",
+            "release:reservation-1:1:stage_failed",
+        ]
+    );
+
+    let stored_phone: (Option<String>,) =
+        sqlx::query_as("SELECT phone FROM businesses WHERE job_id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("stored phone");
+    assert_eq!(stored_phone.0, None);
+}
+
+#[tokio::test]
 async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
     let pool = test_pool().await;
     let input = search_input();
@@ -280,6 +312,90 @@ async fn collection_runner_skips_places_before_last_cursor_on_resume() {
 }
 
 #[tokio::test]
+async fn collection_runner_resumes_after_restart_without_reprocessing_completed_place() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let first_log_file = temp_dir.path().join("pipeline-first.jsonl");
+    let pipeline = FakePipeline::mixed_phone_results();
+    let first_quota = RecordingQuotaClient::pauses_after_confirm(pool.clone(), job_id);
+
+    run_collection_job_with_pipeline_and_quota(
+        &pool,
+        &first_log_file,
+        job_id,
+        &input,
+        &pipeline,
+        &first_quota,
+    )
+    .await
+    .expect("first run pauses cleanly");
+
+    let paused: (String, i64, Option<String>) =
+        sqlx::query_as("SELECT status, scraped_count, last_cursor FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("paused job");
+    assert_eq!(paused.0, "paused");
+    assert_eq!(paused.1, 1);
+    assert_eq!(paused.2.as_deref(), Some("place_index:0"));
+
+    sqlx::query("UPDATE jobs SET status = 'running' WHERE id = ?")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("simulate resume after process restart");
+
+    let second_log_file = temp_dir.path().join("pipeline-second.jsonl");
+    let second_quota = RecordingQuotaClient::default();
+    let reservation = QuotaReservation {
+        id: "reservation-1".to_string(),
+        reserved_count: input.target_count,
+        remaining_balance: Some(98),
+    };
+
+    run_collection_job_with_pipeline_and_quota_reservation(
+        &pool,
+        &second_log_file,
+        job_id,
+        &input,
+        &pipeline,
+        &second_quota,
+        &reservation,
+    )
+    .await
+    .expect("second run resumes from persisted cursor");
+
+    assert_eq!(
+        second_quota.events(),
+        ["release:reservation-1:1:duplicate_or_empty_phone"]
+    );
+
+    let completed: (String, i64, Option<String>) =
+        sqlx::query_as("SELECT status, scraped_count, last_cursor FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("completed job");
+    assert_eq!(completed.0, "done");
+    assert_eq!(completed.1, 2);
+    assert_eq!(completed.2.as_deref(), Some("place_index:1"));
+
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM businesses WHERE job_id = ? ORDER BY id")
+            .bind(job_id)
+            .fetch_all(&pool)
+            .await
+            .expect("business rows");
+    assert_eq!(
+        rows,
+        vec![("Business 0".to_string(),), ("Business 1".to_string(),),]
+    );
+}
+
+#[tokio::test]
 async fn collection_runner_records_pending_confirm_when_confirm_fails() {
     let pool = test_pool().await;
     let input = search_input();
@@ -353,6 +469,7 @@ struct FakePipeline {
     fail_scroll: bool,
     fail_open_index: Option<usize>,
     with_phone: bool,
+    whitespace_phone: bool,
     one_place: bool,
 }
 
@@ -362,6 +479,7 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: None,
             with_phone: false,
+            whitespace_phone: false,
             one_place: false,
         }
     }
@@ -371,6 +489,7 @@ impl FakePipeline {
             fail_scroll: true,
             fail_open_index: None,
             with_phone: false,
+            whitespace_phone: false,
             one_place: false,
         }
     }
@@ -380,6 +499,7 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: None,
             with_phone: true,
+            whitespace_phone: false,
             one_place: false,
         }
     }
@@ -389,6 +509,7 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: Some(0),
             with_phone: true,
+            whitespace_phone: false,
             one_place: false,
         }
     }
@@ -398,6 +519,17 @@ impl FakePipeline {
             fail_scroll: false,
             fail_open_index: None,
             with_phone: true,
+            whitespace_phone: false,
+            one_place: true,
+        }
+    }
+
+    fn whitespace_phone_result() -> Self {
+        Self {
+            fail_scroll: false,
+            fail_open_index: None,
+            with_phone: false,
+            whitespace_phone: true,
             one_place: true,
         }
     }
@@ -453,13 +585,16 @@ impl CollectionPipeline for FakePipeline {
     ) -> impl Future<Output = Result<Business, StageError>> + Send {
         let place = place.clone();
         let with_phone = self.with_phone;
+        let whitespace_phone = self.whitespace_phone;
         async move {
             let mut business = Business::from_scraped(
                 format!("Business {}", place.index),
                 place.detail_url.clone(),
             )?;
             business.address = Some(format!("Address {}", place.index));
-            if with_phone && place.index == 0 {
+            if whitespace_phone && place.index == 0 {
+                business.phone = Some("   ".to_string());
+            } else if with_phone && place.index == 0 {
                 business.phone = Some("+34600000000".to_string());
             }
             Ok(business)
