@@ -99,12 +99,49 @@ async fn collection_runner_fails_job_and_logs_stage_error() {
 
 #[tokio::test]
 async fn collection_runner_skips_detail_timeout_and_saves_later_place() {
+    assert_runner_skips_detail_failure_and_saves_later_place(
+        FakePipeline::open_detail_failure(DetailFailure::Timeout),
+        "detail panel",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn collection_runner_skips_detail_selector_missing_and_saves_later_place() {
+    assert_runner_skips_detail_failure_and_saves_later_place(
+        FakePipeline::open_detail_failure(DetailFailure::SelectorMissing),
+        "detail phone",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn collection_runner_skips_detail_parse_and_saves_later_place() {
+    assert_runner_skips_detail_failure_and_saves_later_place(
+        FakePipeline::open_detail_failure(DetailFailure::Parse),
+        "invalid detail json",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn collection_runner_skips_missing_result_navigation_and_saves_later_place() {
+    assert_runner_skips_detail_failure_and_saves_later_place(
+        FakePipeline::open_detail_failure(DetailFailure::MissingResultNavigation),
+        "result item at index 0 was not found",
+    )
+    .await;
+}
+
+async fn assert_runner_skips_detail_failure_and_saves_later_place(
+    pipeline: FakePipeline,
+    expected_error: &str,
+) {
     let pool = test_pool().await;
     let input = search_input();
     let job_id = running_job(&pool, &input).await;
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let log_file = temp_dir.path().join("pipeline.jsonl");
-    let pipeline = FakePipeline::open_detail_failure();
 
     run_collection_job_with_pipeline(&pool, &log_file, job_id, &input, &pipeline)
         .await
@@ -133,7 +170,7 @@ async fn collection_runner_skips_detail_timeout_and_saves_later_place() {
     let log_content = std::fs::read_to_string(log_file).expect("read log");
     assert!(log_content.contains(r#""stage":"open_detail""#));
     assert!(log_content.contains(r#""outcome":"error""#));
-    assert!(log_content.contains("detail panel"));
+    assert!(log_content.contains(expected_error));
     assert!(log_content.contains(r#""stage":"save_business""#));
     assert!(log_content.contains(r#""place_index":1"#));
 }
@@ -398,7 +435,7 @@ async fn collection_runner_normalizes_whitespace_phone_to_null_and_releases_quot
 }
 
 #[tokio::test]
-async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
+async fn collection_runner_releases_failed_place_and_continues_with_quota() {
     let pool = test_pool().await;
     let input = search_input();
     let job_id = create_job_with_pool(&pool, &input)
@@ -411,7 +448,7 @@ async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
         .expect("start job");
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let log_file = temp_dir.path().join("pipeline.jsonl");
-    let pipeline = FakePipeline::open_detail_failure();
+    let pipeline = FakePipeline::open_detail_failure(DetailFailure::Timeout);
     let quota = RecordingQuotaClient::default();
 
     run_collection_job_with_pipeline_and_quota(&pool, &log_file, job_id, &input, &pipeline, &quota)
@@ -722,8 +759,7 @@ async fn persistent_collection_runner_reuses_one_session_for_all_browser_stages(
 struct FakePipeline {
     load_failure: Option<InjectedFailure>,
     fail_scroll: bool,
-    fail_open_index: Option<usize>,
-    browser_navigation_failure_index: Option<usize>,
+    detail_failure: Option<(usize, DetailFailure)>,
     with_phone: bool,
     whitespace_phone: bool,
     one_place: bool,
@@ -736,13 +772,21 @@ enum InjectedFailure {
     Captcha,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum DetailFailure {
+    Timeout,
+    SelectorMissing,
+    Parse,
+    MissingResultNavigation,
+    BrowserNavigation,
+}
+
 impl FakePipeline {
     fn success() -> Self {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: None,
-            browser_navigation_failure_index: None,
+            detail_failure: None,
             with_phone: false,
             whitespace_phone: false,
             one_place: false,
@@ -753,8 +797,7 @@ impl FakePipeline {
         Self {
             load_failure: None,
             fail_scroll: true,
-            fail_open_index: None,
-            browser_navigation_failure_index: None,
+            detail_failure: None,
             with_phone: false,
             whitespace_phone: false,
             one_place: false,
@@ -765,20 +808,18 @@ impl FakePipeline {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: None,
-            browser_navigation_failure_index: None,
+            detail_failure: None,
             with_phone: true,
             whitespace_phone: false,
             one_place: false,
         }
     }
 
-    fn open_detail_failure() -> Self {
+    fn open_detail_failure(failure: DetailFailure) -> Self {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: Some(0),
-            browser_navigation_failure_index: None,
+            detail_failure: Some((0, failure)),
             with_phone: true,
             whitespace_phone: false,
             one_place: false,
@@ -789,8 +830,7 @@ impl FakePipeline {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: None,
-            browser_navigation_failure_index: Some(0),
+            detail_failure: Some((0, DetailFailure::BrowserNavigation)),
             with_phone: true,
             whitespace_phone: false,
             one_place: false,
@@ -801,8 +841,7 @@ impl FakePipeline {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: None,
-            browser_navigation_failure_index: None,
+            detail_failure: None,
             with_phone: true,
             whitespace_phone: false,
             one_place: true,
@@ -813,8 +852,7 @@ impl FakePipeline {
         Self {
             load_failure: None,
             fail_scroll: false,
-            fail_open_index: None,
-            browser_navigation_failure_index: None,
+            detail_failure: None,
             with_phone: false,
             whitespace_phone: true,
             one_place: true,
@@ -889,15 +927,28 @@ impl CollectionPipeline for FakePipeline {
     }
 
     fn open_detail(&self, place: &PlaceRef) -> impl Future<Output = Result<(), StageError>> + Send {
-        let should_fail = self.fail_open_index == Some(place.index);
-        let should_browser_fail = self.browser_navigation_failure_index == Some(place.index);
+        let failure = self
+            .detail_failure
+            .filter(|(index, _)| *index == place.index)
+            .map(|(_, failure)| failure);
         async move {
-            if should_fail {
-                Err(StageError::Timeout("detail panel".to_string()))
-            } else if should_browser_fail {
-                Err(StageError::Navigation("cdp disconnected".to_string()))
-            } else {
-                Ok(())
+            match failure {
+                Some(DetailFailure::Timeout) => {
+                    Err(StageError::Timeout("detail panel".to_string()))
+                }
+                Some(DetailFailure::SelectorMissing) => {
+                    Err(StageError::SelectorMissing("detail phone".to_string()))
+                }
+                Some(DetailFailure::Parse) => {
+                    Err(StageError::Parse("invalid detail json".to_string()))
+                }
+                Some(DetailFailure::MissingResultNavigation) => Err(StageError::Navigation(
+                    "result item at index 0 was not found".to_string(),
+                )),
+                Some(DetailFailure::BrowserNavigation) => {
+                    Err(StageError::Navigation("cdp disconnected".to_string()))
+                }
+                None => Ok(()),
             }
         }
     }
