@@ -64,7 +64,9 @@ export type CsvExportResult = {
   row_count: number;
 };
 
-export type XlsxExportScope = "task" | "filter" | "all";
+export type ExportScope = "task" | "filter" | "all";
+export type ExportFormat = "csv" | "xlsx";
+export type XlsxExportScope = ExportScope;
 
 export type BusinessResultRow = {
   id: number;
@@ -316,11 +318,34 @@ export function getCsvExportMessage(result: CsvExportResult): string {
 
 export function getXlsxExportMessage(
   result: CsvExportResult,
-  scope: XlsxExportScope,
+  scope: ExportScope,
 ): string {
   const label =
     scope === "all" ? "全部" : scope === "filter" ? "当前筛选" : "当前任务";
   return `已导出${label} ${result.row_count} 条结果：${result.path}`;
+}
+
+export function getExportScopeLabel(scope: ExportScope): string {
+  switch (scope) {
+    case "task":
+      return "任务";
+    case "filter":
+      return "筛选";
+    case "all":
+      return "全部";
+  }
+}
+
+export function getExportButtonLabel(
+  format: ExportFormat,
+  scope: ExportScope,
+  isExporting: boolean,
+): string {
+  if (isExporting) {
+    return "导出中";
+  }
+
+  return `${format === "csv" ? "CSV" : "Excel"} ${getExportScopeLabel(scope)}`;
 }
 
 export function getJobHistorySummary(row: JobHistoryRow): string {

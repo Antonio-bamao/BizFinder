@@ -6,6 +6,8 @@ import {
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getCsvExportMessage,
+  getExportButtonLabel,
+  getExportScopeLabel,
   getXlsxExportMessage,
   getJobHistorySummary,
   getInitialSelectedBusinessId,
@@ -420,6 +422,14 @@ test("xlsx export message names the selected scope", () => {
     ),
     "已导出全部 3 条结果：C:\\Exports\\bizfinder-all.xlsx",
   );
+});
+
+test("export controls label csv and excel scopes consistently", () => {
+  assert.equal(getExportScopeLabel("task"), "任务");
+  assert.equal(getExportScopeLabel("filter"), "筛选");
+  assert.equal(getExportScopeLabel("all"), "全部");
+  assert.equal(getExportButtonLabel("csv", "task", false), "CSV 任务");
+  assert.equal(getExportButtonLabel("xlsx", "filter", true), "导出中");
 });
 
 test("job history summary reports new and non-new counts", () => {

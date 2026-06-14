@@ -9,8 +9,9 @@ pub mod quota;
 
 use commands::{
     export_business_results_csv, export_business_results_xlsx, get_job_progress,
-    list_business_results, list_job_history, list_recent_stage_events, pause_collection_job,
-    resume_collection_job, run_startup_checks, start_collection_job, validate_search_input,
+    list_business_results, list_job_history, list_recent_stage_events, open_exports_dir,
+    pause_collection_job, resume_collection_job, reveal_export_file, run_startup_checks,
+    start_collection_job, validate_search_input,
 };
 
 pub fn run() {
@@ -28,6 +29,8 @@ pub fn run() {
             list_business_results,
             export_business_results_csv,
             export_business_results_xlsx,
+            open_exports_dir,
+            reveal_export_file,
             list_recent_stage_events
         ])
         .run(tauri::generate_context!())

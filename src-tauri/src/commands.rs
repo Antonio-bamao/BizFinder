@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use crate::db::{
     attach_quota_reservation_with_pool, create_job_with_pool,
@@ -70,6 +71,34 @@ pub struct BusinessResultRow {
 pub struct CsvExportResult {
     pub path: String,
     pub row_count: usize,
+}
+
+#[tauri::command]
+pub fn open_exports_dir() -> Result<(), StageError> {
+    let paths = AppPaths::default_local();
+    std::fs::create_dir_all(&paths.exports_dir)
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    open_path(&paths.exports_dir)
+}
+
+#[tauri::command]
+pub fn reveal_export_file(path: String) -> Result<(), StageError> {
+    let paths = AppPaths::default_local();
+    let export_dir = paths
+        .exports_dir
+        .canonicalize()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    let export_file = PathBuf::from(path)
+        .canonicalize()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+
+    if !export_file.starts_with(&export_dir) {
+        return Err(StageError::Validation(
+            "export file must be inside BizFinder exports directory".to_string(),
+        ));
+    }
+
+    reveal_path(&export_file)
 }
 
 pub struct RunnerResumeContext {
@@ -383,24 +412,27 @@ WHERE job_id = ?
 
 #[tauri::command]
 pub async fn export_business_results_csv(
-    job_id: i64,
+    job_id: Option<i64>,
     filter: Option<String>,
+    scope: String,
 ) -> Result<CsvExportResult, StageError> {
     let pool = open_local_pool().await?;
     let paths = AppPaths::default_local();
-    export_business_results_csv_with_pool(&pool, &paths.exports_dir, job_id, filter).await
+    export_business_results_csv_with_pool(&pool, &paths.exports_dir, job_id, filter, &scope).await
 }
 
 pub async fn export_business_results_csv_with_pool(
     pool: &SqlitePool,
     export_dir: &Path,
-    job_id: i64,
+    job_id: Option<i64>,
     filter: Option<String>,
+    scope: &str,
 ) -> Result<CsvExportResult, StageError> {
-    let rows = business_results_for_export_with_pool(pool, job_id, filter).await?;
+    let rows = business_results_for_export_scope_with_pool(pool, job_id, filter, scope).await?;
     std::fs::create_dir_all(export_dir).map_err(|error| StageError::Storage(error.to_string()))?;
 
-    let path = export_dir.join(format!("bizfinder-job-{job_id}.csv"));
+    let file_stem = export_file_stem(scope, job_id)?;
+    let path = export_dir.join(format!("{file_stem}.csv"));
     let mut content = String::from("\u{feff}");
     content.push_str("name,phone,address,lat,lng,website,source_url,scraped_at\n");
     for row in &rows {
@@ -437,16 +469,7 @@ pub async fn export_business_results_xlsx_with_pool(
     let rows = business_results_for_xlsx_scope_with_pool(pool, job_id, filter, scope).await?;
     std::fs::create_dir_all(export_dir).map_err(|error| StageError::Storage(error.to_string()))?;
 
-    let file_stem = match (scope, job_id) {
-        ("all", _) => "bizfinder-all".to_string(),
-        ("filter", Some(job_id)) => format!("bizfinder-job-{job_id}-filtered"),
-        ("task", Some(job_id)) => format!("bizfinder-job-{job_id}"),
-        _ => {
-            return Err(StageError::Validation(format!(
-                "unsupported xlsx export scope: {scope}"
-            )))
-        }
-    };
+    let file_stem = export_file_stem(scope, job_id)?;
     let path = export_dir.join(format!("{file_stem}.xlsx"));
     write_business_results_xlsx(&path, &rows)?;
 
@@ -518,22 +541,42 @@ async fn business_results_for_xlsx_scope_with_pool(
     filter: Option<String>,
     scope: &str,
 ) -> Result<Vec<BusinessResultRow>, StageError> {
+    business_results_for_export_scope_with_pool(pool, job_id, filter, scope).await
+}
+
+async fn business_results_for_export_scope_with_pool(
+    pool: &SqlitePool,
+    job_id: Option<i64>,
+    filter: Option<String>,
+    scope: &str,
+) -> Result<Vec<BusinessResultRow>, StageError> {
     match scope {
         "task" => {
             let job_id = job_id.ok_or_else(|| {
-                StageError::Validation("job_id is required for task xlsx export".to_string())
+                StageError::Validation("job_id is required for task export".to_string())
             })?;
             business_results_for_export_with_pool(pool, job_id, None).await
         }
         "filter" => {
             let job_id = job_id.ok_or_else(|| {
-                StageError::Validation("job_id is required for filtered xlsx export".to_string())
+                StageError::Validation("job_id is required for filtered export".to_string())
             })?;
             business_results_for_export_with_pool(pool, job_id, filter).await
         }
         "all" => business_results_for_all_jobs_with_pool(pool).await,
         other => Err(StageError::Validation(format!(
-            "unsupported xlsx export scope: {other}"
+            "unsupported export scope: {other}"
+        ))),
+    }
+}
+
+fn export_file_stem(scope: &str, job_id: Option<i64>) -> Result<String, StageError> {
+    match (scope, job_id) {
+        ("all", _) => Ok("bizfinder-all".to_string()),
+        ("filter", Some(job_id)) => Ok(format!("bizfinder-job-{job_id}-filtered")),
+        ("task", Some(job_id)) => Ok(format!("bizfinder-job-{job_id}")),
+        _ => Err(StageError::Validation(format!(
+            "unsupported export scope: {scope}"
         ))),
     }
 }
@@ -726,6 +769,58 @@ fn csv_field(value: Option<&str>) -> String {
 
 fn display_path(path: &PathBuf) -> String {
     path.to_string_lossy().to_string()
+}
+
+#[cfg(target_os = "windows")]
+fn open_path(path: &Path) -> Result<(), StageError> {
+    Command::new("explorer.exe")
+        .arg(path)
+        .spawn()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn reveal_path(path: &Path) -> Result<(), StageError> {
+    Command::new("explorer.exe")
+        .arg(format!("/select,{}", path.display()))
+        .spawn()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn open_path(path: &Path) -> Result<(), StageError> {
+    Command::new("open")
+        .arg(path)
+        .spawn()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn reveal_path(path: &Path) -> Result<(), StageError> {
+    Command::new("open")
+        .arg("-R")
+        .arg(path)
+        .spawn()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+fn open_path(path: &Path) -> Result<(), StageError> {
+    Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map_err(|error| StageError::Storage(error.to_string()))?;
+    Ok(())
+}
+
+#[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+fn reveal_path(path: &Path) -> Result<(), StageError> {
+    let target = path.parent().unwrap_or(path);
+    open_path(target)
 }
 
 async fn release_entire_reservation(

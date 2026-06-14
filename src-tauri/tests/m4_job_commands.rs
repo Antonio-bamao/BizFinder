@@ -246,8 +246,9 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
     let exported = export_business_results_csv_with_pool(
         &pool,
         temp_dir.path(),
-        job.job_id,
+        Some(job.job_id),
         Some("球衣".to_string()),
+        "filter",
     )
     .await
     .expect("export csv");
@@ -255,10 +256,75 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
     let content = String::from_utf8(bytes[3..].to_vec()).expect("utf8 csv");
 
     assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
-    assert!(exported.path.ends_with("bizfinder-job-1.csv"));
+    assert!(exported.path.ends_with("bizfinder-job-1-filtered.csv"));
     assert!(content.starts_with("name,phone,address,lat,lng,website,source_url,scraped_at\n"));
     assert!(content.contains("\"Alpha, 球衣店\",+34600000001,\"A \"\"Street\"\"\",,,,"));
     assert!(!content.contains("Bravo Store"));
+}
+
+#[tokio::test]
+async fn csv_export_writes_files_for_task_filter_and_all_scopes() {
+    let pool = test_pool().await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+    let other_job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start other job");
+    insert_business(
+        &pool,
+        job.job_id,
+        "Alpha Shop",
+        Some("+34600000001"),
+        Some("A Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        job.job_id,
+        "Bravo Store",
+        Some("+34600000002"),
+        Some("B Street"),
+    )
+    .await;
+    insert_business(
+        &pool,
+        other_job.job_id,
+        "Other Store",
+        None,
+        Some("O Street"),
+    )
+    .await;
+
+    let filtered = export_business_results_csv_with_pool(
+        &pool,
+        temp_dir.path(),
+        Some(job.job_id),
+        Some("Alpha".to_string()),
+        "filter",
+    )
+    .await
+    .expect("filtered csv");
+    let task = export_business_results_csv_with_pool(
+        &pool,
+        temp_dir.path(),
+        Some(job.job_id),
+        None,
+        "task",
+    )
+    .await
+    .expect("task csv");
+    let all = export_business_results_csv_with_pool(&pool, temp_dir.path(), None, None, "all")
+        .await
+        .expect("all csv");
+
+    assert_eq!(filtered.row_count, 1);
+    assert_eq!(task.row_count, 2);
+    assert_eq!(all.row_count, 3);
+    assert!(filtered.path.ends_with("bizfinder-job-1-filtered.csv"));
+    assert!(task.path.ends_with("bizfinder-job-1.csv"));
+    assert!(all.path.ends_with("bizfinder-all.csv"));
 }
 
 #[tokio::test]
