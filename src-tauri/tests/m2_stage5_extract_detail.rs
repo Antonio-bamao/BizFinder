@@ -148,6 +148,29 @@ async fn extract_detail_rejects_out_of_range_coordinates_from_source_url() {
 }
 
 #[tokio::test]
+async fn extract_detail_falls_back_to_valid_url_coordinates_after_invalid_snapshot() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Fallback Coordinates".to_string(),
+        phone_raw: None,
+        address: None,
+        lat: Some(120.0),
+        lng: Some(200.0),
+        website: None,
+        source_url: Some(
+            "https://www.google.com/maps/place/Fallback/@41.397158,2.160873,17z/data=!3d41.397158!4d2.160873"
+                .to_string(),
+        ),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.lat, Some(41.397158));
+    assert_eq!(business.lng, Some(2.160873));
+}
+
+#[tokio::test]
 async fn extract_detail_uses_place_url_when_snapshot_source_url_is_empty() {
     let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
         name: "Fallback Source".to_string(),
