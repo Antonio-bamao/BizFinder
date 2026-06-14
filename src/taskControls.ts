@@ -3,6 +3,12 @@ export type TaskAction = "start" | "pause" | "resume";
 
 export type SearchFormDraft = {
   region: string;
+  countryCode: string;
+  country: string;
+  provinceCode: string;
+  province: string;
+  city: string;
+  customRegion: string;
   keyword: string;
   quota: string;
   visibleBrowser: boolean;
@@ -162,11 +168,25 @@ export function buildSearchInput(draft: SearchFormDraft): SearchInputPayload {
   }
 
   return {
-    region: draft.region.trim(),
+    region: getSearchRegion(draft),
     keyword: draft.keyword.trim(),
     target_count: quota,
     visible_browser: draft.visibleBrowser,
   };
+}
+
+export function getSearchRegion(draft: SearchFormDraft): string {
+  const customRegion = draft.customRegion.trim();
+
+  if (customRegion) {
+    return customRegion;
+  }
+
+  const locationParts = [draft.country, draft.province, draft.city]
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  return locationParts.length > 0 ? locationParts.join(" ") : draft.region.trim();
 }
 
 export function taskStatusFromJobControl(job: JobControlState): TaskStatus {

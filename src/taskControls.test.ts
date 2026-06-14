@@ -49,6 +49,12 @@ test("primary task action follows task status", () => {
 test("search input trims text and keeps quota numeric", () => {
   const draft: SearchFormDraft = {
     region: "  Barcelona  ",
+    countryCode: "",
+    country: "",
+    provinceCode: "",
+    province: "",
+    city: "",
+    customRegion: "",
     keyword: "  camisetas de futbol ",
     quota: "200",
     visibleBrowser: true,
@@ -62,11 +68,56 @@ test("search input trims text and keeps quota numeric", () => {
   });
 });
 
+test("search input builds hierarchical location range", () => {
+  const draft: SearchFormDraft = {
+    region: "",
+    countryCode: "CN",
+    country: "中国",
+    provinceCode: "GD",
+    province: "广东省",
+    city: "广州市",
+    customRegion: "",
+    keyword: "咖啡馆",
+    quota: "120",
+    visibleBrowser: false,
+  };
+
+  assert.deepEqual(buildSearchInput(draft), {
+    region: "中国 广东省 广州市",
+    keyword: "咖啡馆",
+    target_count: 120,
+    visible_browser: false,
+  });
+});
+
+test("custom region overrides hierarchical location range", () => {
+  const draft: SearchFormDraft = {
+    region: "",
+    countryCode: "CN",
+    country: "中国",
+    provinceCode: "GD",
+    province: "广东省",
+    city: "广州市",
+    customRegion: "  中国 广东省 深圳市 南山区  ",
+    keyword: "五金店",
+    quota: "50",
+    visibleBrowser: true,
+  };
+
+  assert.equal(buildSearchInput(draft).region, "中国 广东省 深圳市 南山区");
+});
+
 test("search input rejects invalid quota before invoking backend", () => {
   assert.throws(
     () =>
       buildSearchInput({
         region: "Barcelona",
+        countryCode: "",
+        country: "",
+        provinceCode: "",
+        province: "",
+        city: "",
+        customRegion: "",
         keyword: "shops",
         quota: "1001",
         visibleBrowser: false,

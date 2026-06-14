@@ -5,14 +5,16 @@
   "type": "module",
   "scripts": {
     "start": "tauri dev",
-    "dev": "vite",
-    "test": "tsc -p tsconfig.test.json && node --test .tmp-test/taskControls.test.js && node --test scripts/street-view-check.test.mjs",
-    "build": "tsc && vite build",
+    "prepare:locations": "node scripts/generate-location-data.mjs",
+    "dev": "npm run prepare:locations && vite",
+    "test": "tsc -p tsconfig.test.json && node --test .tmp-test/taskControls.test.js && node --test .tmp-test/locationData.test.js && node --test scripts/street-view-check.test.mjs && node --test scripts/ui-shell-check.test.mjs",
+    "build": "npm run prepare:locations && tsc && vite build",
     "check:street-view": "node scripts/street-view-check.mjs --lat 41.390205 --lng 2.154007 --name \"Barcelona sample\"",
     "preview": "vite preview",
     "tauri": "tauri"
   },
   "dependencies": {
+    "@countrystatecity/countries": "^1.0.7",
     "@tauri-apps/api": "^2.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "leaflet": "^1.9.4",
