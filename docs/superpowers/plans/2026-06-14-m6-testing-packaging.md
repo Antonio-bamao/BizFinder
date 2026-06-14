@@ -207,7 +207,7 @@ Expected: all runner tests pass.
 - Modify: `src-tauri/tests/m3_captcha_resume.rs`
 - Modify only if RED proves necessary: `src-tauri/src/pipeline/browser.rs`, `src-tauri/src/db.rs`
 
-- [ ] **Step 1: Add navigation/proxy/captcha tests**
+- [x] **Step 1: Add navigation/proxy/captcha tests**
 
 Add or extend tests so these assertions exist:
 
@@ -219,7 +219,7 @@ assert_eq!(manual_error.kind(), "manual_intervention_required");
 
 Use fake drivers and in-memory SQLite. Do not require network.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run:
 
@@ -229,11 +229,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage2_load_page --t
 
 Expected: fails only for missing failure classification or transition coverage.
 
-- [ ] **Step 3: Implement minimal fix**
+- [x] **Step 3: Implement minimal fix**
 
 Keep changes within existing `StageError` and job state contracts. If a new behavior changes an interface contract, record an ADR before implementation.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run:
 

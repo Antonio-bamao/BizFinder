@@ -281,3 +281,10 @@
 - 结果：超长路径和磁盘不足会在浏览器启动前返回 navigation；空白电话不扣额度且不再以空白字符串落库；重复商家不跨任务重复插入；重启后只处理游标之后的条目。
 - 验证：新测试先因缺少可注入启动边界、空白电话原样落库而红灯；修复后 `cargo fmt --check`、Rust 全量 `cargo test`、`.context` 校验和 `git diff --check` 均通过；真实 Google ignored smoke 未运行。
 - 下一步：提交 M6 边界测试分支，再进入失败注入或 mock HTML 集成覆盖。
+
+## 2026-06-14 20:14｜完成 M6 断网、代理失效、验证码和选择器失效注入测试
+- 目标：完成 M6 断网、代理失效、验证码和选择器失效注入测试
+- 动作：按离线故障矩阵扩展 PageLoader 与 CollectionPipeline fake；新增断网和坏代理重试分类测试；新增 runner 导航失败、验证码暂停、选择器失效的状态、日志和额度释放断言；用 RED 证实验证码被统一标 failed，并增加 captcha-aware 错误收口。
+- 结果：断网与坏代理保持 navigation 并在重试耗尽后失败；验证码任务改为 paused 且保留 last_cursor；选择器失效保持 selector_missing/failed；所有场景记录 JSONL 错误并释放未处理额度。
+- 验证：验证码测试先得到 failed 而红灯，最小修复后目标测试通过；cargo fmt --check、Rust 全量 cargo test 和 git diff --check 通过，真实 Google ignored smoke 未运行。
+- 下一步：完成 context 校验与提交，然后继续 M6 mock HTML 集成测试或真实巴塞罗那场景验收。

@@ -282,6 +282,7 @@
 - 输入：断网/代理失效/验证码/选择器失效的 fake driver 或 mock 页面。
 - 输出：对应 `StageError` 和状态迁移。
 - DoD（可自检的完成定义）：每种失败都能识别为对应错误类型；不崩溃、不静默丢数据。
+- 实现备注：通过 `PageLoader` 离线脚本验证断网和坏代理均按指数退避重试并保留最终 Chromium 错误；通过 `CollectionPipeline` 注入验证导航失败任务为 `failed`、验证码任务为 `paused` 且保留游标、结果选择器失效为 `selector_missing`，同时检查 JSONL 错误事件和未处理额度释放。
 - 明确不做：不自动绕过验证码。
 - 规模（S·M·L）：M
 

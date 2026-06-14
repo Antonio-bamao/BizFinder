@@ -6,8 +6,8 @@ use chrono::Utc;
 use sqlx::SqlitePool;
 
 use crate::db::{
-    job_last_cursor_with_pool, job_status_with_pool, transition_job_status_with_pool,
-    upsert_business_with_pool,
+    job_last_cursor_with_pool, job_status_with_pool, pause_job_for_captcha_with_pool,
+    transition_job_status_with_pool, upsert_business_with_pool,
 };
 use crate::domain::{Business, JobStatus, PlaceRef, SearchInput, StageError, UpsertOutcome};
 use crate::environment::{
@@ -281,7 +281,7 @@ pub async fn run_collection_job_with_pipeline(
 ) -> Result<(), StageError> {
     let result = run_collection_job_inner(pool, log_file, job_id, input, pipeline).await;
     if let Err(error) = &result {
-        fail_collection_job(pool, job_id, error).await?;
+        finalize_collection_job_error(pool, job_id, error).await?;
     }
 
     result
@@ -300,7 +300,7 @@ pub async fn run_collection_job_with_pipeline_and_quota(
     )
     .await;
     if let Err(error) = &result {
-        fail_collection_job(pool, job_id, error).await?;
+        finalize_collection_job_error(pool, job_id, error).await?;
     }
 
     result
@@ -326,7 +326,7 @@ pub async fn run_collection_job_with_pipeline_and_quota_reservation(
     )
     .await;
     if let Err(error) = &result {
-        fail_collection_job(pool, job_id, error).await?;
+        finalize_collection_job_error(pool, job_id, error).await?;
     }
 
     result.map(|_| ())
@@ -367,7 +367,7 @@ pub async fn run_collection_job_with_persistent_pipeline(
 ) -> Result<(), StageError> {
     let result = run_collection_job_persistent_inner(pool, log_file, job_id, input, pipeline).await;
     if let Err(error) = &result {
-        fail_collection_job(pool, job_id, error).await?;
+        finalize_collection_job_error(pool, job_id, error).await?;
     }
 
     result
@@ -393,7 +393,7 @@ pub async fn run_collection_job_with_persistent_pipeline_and_quota_reservation(
     )
     .await;
     if let Err(error) = &result {
-        fail_collection_job(pool, job_id, error).await?;
+        finalize_collection_job_error(pool, job_id, error).await?;
     }
 
     result.map(|_| ())
@@ -1156,6 +1156,19 @@ pub async fn fail_collection_job(
         Some(format!("{}: {}", error.kind(), error)),
     )
     .await?;
+    Ok(())
+}
+
+async fn finalize_collection_job_error(
+    pool: &SqlitePool,
+    job_id: i64,
+    error: &StageError,
+) -> Result<(), StageError> {
+    if matches!(error, StageError::CaptchaDetected) {
+        pause_job_for_captcha_with_pool(pool, job_id, None).await?;
+    } else {
+        fail_collection_job(pool, job_id, error).await?;
+    }
     Ok(())
 }
 

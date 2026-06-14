@@ -15,7 +15,7 @@
 **Files:**
 - Modify: `src-tauri/tests/m2_stage2_load_page.rs`
 
-- [ ] **Step 1: Write failing network-loss and proxy-failure tests**
+- [x] **Step 1: Write failing network-loss and proxy-failure tests**
 
 Add two explicit tests using `RecordingPageLoader::scripted`:
 
@@ -49,7 +49,7 @@ async fn load_page_classifies_network_loss_after_retry_exhaustion() {
 
 The proxy test uses `net::ERR_PROXY_CONNECTION_FAILED`, two attempts, and asserts the final error text and attempt count. Reuse or extract a local `browser_options(&Path)` fixture only if it reduces repeated setup.
 
-- [ ] **Step 2: Run tests and verify current behavior**
+- [x] **Step 2: Run tests and verify current behavior**
 
 Run:
 
@@ -59,11 +59,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage2_load_page
 
 Expected: new cases either pass against the existing retry contract or fail with a focused mismatch in classification, attempts, or final error preservation.
 
-- [ ] **Step 3: Apply the minimum browser-layer fix only if RED**
+- [x] **Step 3: Apply the minimum browser-layer fix only if RED**
 
 Modify `src-tauri/src/pipeline/browser.rs` only if the test proves a gap. Keep network and proxy failures as `StageError::Navigation`; do not add variants or inspect host networking.
 
-- [ ] **Step 4: Verify browser tests are GREEN**
+- [x] **Step 4: Verify browser tests are GREEN**
 
 Run:
 
@@ -79,7 +79,7 @@ Expected: all browser navigation tests pass.
 - Modify: `src-tauri/tests/m4_collection_runner.rs`
 - Modify only after RED: `src-tauri/src/pipeline/runner.rs`
 
-- [ ] **Step 1: Extend the fake pipeline with injectable stage errors**
+- [x] **Step 1: Extend the fake pipeline with injectable stage errors**
 
 Replace boolean-only load/scroll failure configuration with optional cloned `StageError` fixtures or an equivalent focused enum:
 
@@ -104,7 +104,7 @@ StageError::SelectorMissing("results feed".to_string())
 
 Keep existing successful and quota tests behavior unchanged.
 
-- [ ] **Step 2: Add job-state tests for network and proxy failure**
+- [x] **Step 2: Add job-state tests for network and proxy failure**
 
 For each load-page failure, run `run_collection_job_with_pipeline_and_quota` and assert:
 
@@ -125,7 +125,7 @@ assert_eq!(
 
 Also assert the JSONL log records `"stage":"load_page"` and `"outcome":"error"`.
 
-- [ ] **Step 3: Add captcha pause test and verify RED**
+- [x] **Step 3: Add captcha pause test and verify RED**
 
 Inject `StageError::CaptchaDetected` from `load_page` after pre-populating `last_cursor = 'place_index:0'`. Assert:
 
@@ -149,7 +149,7 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner co
 
 Expected: FAIL because the current runner finalizer marks the job `failed`.
 
-- [ ] **Step 4: Add centralized captcha-aware error finalization**
+- [x] **Step 4: Add centralized captcha-aware error finalization**
 
 In `src-tauri/src/pipeline/runner.rs`, import `pause_job_for_captcha_with_pool` and add:
 
@@ -170,7 +170,7 @@ async fn finalize_collection_job_error(
 
 Replace each public runner wrapper's direct `fail_collection_job` call with `finalize_collection_job_error`. Do not alter per-stage logging or quota release.
 
-- [ ] **Step 5: Strengthen selector-drift assertions**
+- [x] **Step 5: Strengthen selector-drift assertions**
 
 Extend the existing scroll selector failure test to assert:
 
@@ -184,7 +184,7 @@ assert!(log_content.contains(r#""outcome":"error""#));
 
 Retain the existing all-reservations-released assertion.
 
-- [ ] **Step 6: Verify runner and captcha tests are GREEN**
+- [x] **Step 6: Verify runner and captcha tests are GREEN**
 
 Run:
 
@@ -203,7 +203,7 @@ Expected: all tests pass; captcha pauses and all non-captcha injected failures f
 - Modify: `.context/work-log.md`
 - Modify if a production bug is proven: `.context/bug-log.md`
 
-- [ ] **Step 1: Mark M6 failure injection complete**
+- [x] **Step 1: Mark M6 failure injection complete**
 
 Check Task 4 steps in the M6 testing plan and update current status with:
 
@@ -213,11 +213,11 @@ M6 已完成 `注入失败场景测试（断网/代理失效/验证码/选择器
 
 Record the offline failure matrix, exact production fix if required, and the next M6 card.
 
-- [ ] **Step 2: Record any proven captcha-finalization bug**
+- [x] **Step 2: Record any proven captcha-finalization bug**
 
 If the captcha test is RED because the runner persisted `failed`, record the symptom, root cause, fix, and regression test in `.context/bug-log.md`.
 
-- [ ] **Step 3: Run formatting and targeted verification**
+- [x] **Step 3: Run formatting and targeted verification**
 
 Run:
 
@@ -228,7 +228,7 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage2_load_page --t
 
 Expected: all targeted tests pass.
 
-- [ ] **Step 4: Run full verification**
+- [x] **Step 4: Run full verification**
 
 Run:
 
@@ -241,7 +241,7 @@ git diff --check
 
 Expected: formatting passes, all non-ignored Rust tests pass, context is valid, and diff check is clean. The real Google smoke test remains ignored.
 
-- [ ] **Step 5: Commit the implementation**
+- [x] **Step 5: Commit the implementation**
 
 ```powershell
 git add .

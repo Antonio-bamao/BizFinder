@@ -98,6 +98,149 @@ async fn collection_runner_fails_job_and_logs_stage_error() {
 }
 
 #[tokio::test]
+async fn collection_runner_persists_network_failure_and_releases_quota() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::network_failure();
+    let quota = RecordingQuotaClient::default();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("network failure must fail the job");
+
+    assert_eq!(error.kind(), "navigation");
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "failed");
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("navigation:")));
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("ERR_INTERNET_DISCONNECTED")));
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "release:reservation-1:0:stage_failed",
+            "release:reservation-1:1:stage_failed",
+        ]
+    );
+
+    let log_content = std::fs::read_to_string(log_file).expect("read log");
+    assert!(log_content.contains(r#""stage":"load_page""#));
+    assert!(log_content.contains(r#""outcome":"error""#));
+    assert!(log_content.contains("ERR_INTERNET_DISCONNECTED"));
+}
+
+#[tokio::test]
+async fn collection_runner_persists_proxy_failure_and_releases_quota() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::proxy_failure();
+    let quota = RecordingQuotaClient::default();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("proxy failure must fail the job");
+
+    assert_eq!(error.kind(), "navigation");
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "failed");
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("navigation:")));
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("ERR_PROXY_CONNECTION_FAILED")));
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "release:reservation-1:0:stage_failed",
+            "release:reservation-1:1:stage_failed",
+        ]
+    );
+
+    let log_content = std::fs::read_to_string(log_file).expect("read log");
+    assert!(log_content.contains(r#""stage":"load_page""#));
+    assert!(log_content.contains(r#""outcome":"error""#));
+    assert!(log_content.contains("ERR_PROXY_CONNECTION_FAILED"));
+}
+
+#[tokio::test]
+async fn collection_runner_pauses_on_captcha_and_preserves_cursor() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    sqlx::query("UPDATE jobs SET last_cursor = 'place_index:0' WHERE id = ?")
+        .bind(job_id)
+        .execute(&pool)
+        .await
+        .expect("seed cursor");
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::captcha_failure();
+    let quota = RecordingQuotaClient::default();
+
+    let error = run_collection_job_with_pipeline_and_quota(
+        &pool, &log_file, job_id, &input, &pipeline, &quota,
+    )
+    .await
+    .expect_err("captcha must pause the job");
+
+    assert_eq!(error.kind(), "captcha_detected");
+    let row: (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT status, last_cursor, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "paused");
+    assert_eq!(row.1.as_deref(), Some("place_index:0"));
+    assert_eq!(
+        row.2.as_deref(),
+        Some("captcha_detected: user verification required")
+    );
+    assert_eq!(
+        quota.events(),
+        [
+            "reserve:2",
+            "release:reservation-1:0:stage_failed",
+            "release:reservation-1:1:stage_failed",
+        ]
+    );
+
+    let log_content = std::fs::read_to_string(log_file).expect("read log");
+    assert!(log_content.contains(r#""stage":"load_page""#));
+    assert!(log_content.contains(r#""outcome":"error""#));
+    assert!(log_content.contains("captcha detected"));
+}
+
+#[tokio::test]
 async fn collection_runner_confirms_only_inserted_businesses_with_phone_and_releases_the_rest() {
     let pool = test_pool().await;
     let input = search_input();
@@ -227,6 +370,7 @@ async fn collection_runner_releases_unprocessed_quota_when_scroll_fails() {
     .expect_err("runner fails");
 
     assert!(matches!(error, StageError::SelectorMissing(_)));
+    assert_eq!(error.kind(), "selector_missing");
     assert_eq!(
         quota.events(),
         [
@@ -235,6 +379,23 @@ async fn collection_runner_releases_unprocessed_quota_when_scroll_fails() {
             "release:reservation-1:1:stage_failed"
         ]
     );
+
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "failed");
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("results feed")));
+
+    let log_content = std::fs::read_to_string(log_file).expect("read log");
+    assert!(log_content.contains(r#""stage":"scroll_results""#));
+    assert!(log_content.contains(r#""outcome":"error""#));
+    assert!(log_content.contains("results feed"));
 }
 
 #[tokio::test]
@@ -466,6 +627,7 @@ async fn persistent_collection_runner_reuses_one_session_for_all_browser_stages(
 
 #[derive(Debug)]
 struct FakePipeline {
+    load_failure: Option<InjectedFailure>,
     fail_scroll: bool,
     fail_open_index: Option<usize>,
     with_phone: bool,
@@ -473,9 +635,17 @@ struct FakePipeline {
     one_place: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+enum InjectedFailure {
+    Network,
+    Proxy,
+    Captcha,
+}
+
 impl FakePipeline {
     fn success() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
             with_phone: false,
@@ -486,6 +656,7 @@ impl FakePipeline {
 
     fn scroll_failure() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: true,
             fail_open_index: None,
             with_phone: false,
@@ -496,6 +667,7 @@ impl FakePipeline {
 
     fn mixed_phone_results() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
             with_phone: true,
@@ -506,6 +678,7 @@ impl FakePipeline {
 
     fn open_detail_failure() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: false,
             fail_open_index: Some(0),
             with_phone: true,
@@ -516,6 +689,7 @@ impl FakePipeline {
 
     fn one_phone_result() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
             with_phone: true,
@@ -526,11 +700,33 @@ impl FakePipeline {
 
     fn whitespace_phone_result() -> Self {
         Self {
+            load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
             with_phone: false,
             whitespace_phone: true,
             one_place: true,
+        }
+    }
+
+    fn network_failure() -> Self {
+        Self {
+            load_failure: Some(InjectedFailure::Network),
+            ..Self::success()
+        }
+    }
+
+    fn proxy_failure() -> Self {
+        Self {
+            load_failure: Some(InjectedFailure::Proxy),
+            ..Self::success()
+        }
+    }
+
+    fn captcha_failure() -> Self {
+        Self {
+            load_failure: Some(InjectedFailure::Captcha),
+            ..Self::success()
         }
     }
 }
@@ -548,7 +744,19 @@ impl CollectionPipeline for FakePipeline {
         _url: &str,
         _visible: bool,
     ) -> impl Future<Output = Result<(), StageError>> + Send {
-        async { Ok(()) }
+        let load_failure = self.load_failure;
+        async move {
+            match load_failure {
+                Some(InjectedFailure::Network) => Err(StageError::Navigation(
+                    "net::ERR_INTERNET_DISCONNECTED".to_string(),
+                )),
+                Some(InjectedFailure::Proxy) => Err(StageError::Navigation(
+                    "net::ERR_PROXY_CONNECTION_FAILED".to_string(),
+                )),
+                Some(InjectedFailure::Captcha) => Err(StageError::CaptchaDetected),
+                None => Ok(()),
+            }
+        }
     }
 
     fn scroll_results(

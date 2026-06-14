@@ -149,6 +149,98 @@ async fn load_page_returns_navigation_error_after_retry_budget_is_exhausted() {
 }
 
 #[tokio::test]
+async fn load_page_classifies_network_loss_after_retry_exhaustion() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let driver = RecordingPageLoader::scripted(vec![
+        Err(StageError::Navigation(
+            "net::ERR_INTERNET_DISCONNECTED".to_string(),
+        )),
+        Err(StageError::Navigation(
+            "net::ERR_INTERNET_DISCONNECTED".to_string(),
+        )),
+        Err(StageError::Navigation(
+            "net::ERR_INTERNET_DISCONNECTED".to_string(),
+        )),
+    ]);
+    let delayer = RecordingRetryDelayer::default();
+    let options = BrowserLaunchOptions {
+        chrome_executable: PathBuf::from(r"C:\Chrome\chrome.exe"),
+        profile_dir: temp_dir.path().join("profile"),
+        visible: false,
+        navigation_timeout_secs: 15,
+        diagnostics: None,
+        stealth: None,
+    };
+
+    let error = load_page_with_retry_and_driver(
+        &driver,
+        &options,
+        "https://www.google.com/maps/search/Barcelona",
+        NavigationRetryOptions {
+            max_attempts: 3,
+            initial_backoff: Duration::from_millis(10),
+        },
+        &delayer,
+    )
+    .await
+    .expect_err("offline navigation must fail");
+
+    assert_eq!(error.kind(), "navigation");
+    assert!(error.to_string().contains("ERR_INTERNET_DISCONNECTED"));
+    assert_eq!(driver.calls.lock().expect("calls").len(), 3);
+    assert_eq!(
+        delayer.attempts.lock().expect("attempts").as_slice(),
+        [
+            (1, Duration::from_millis(10)),
+            (2, Duration::from_millis(20))
+        ]
+    );
+}
+
+#[tokio::test]
+async fn load_page_classifies_proxy_failure_after_retry_exhaustion() {
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let driver = RecordingPageLoader::scripted(vec![
+        Err(StageError::Navigation(
+            "net::ERR_PROXY_CONNECTION_FAILED".to_string(),
+        )),
+        Err(StageError::Navigation(
+            "net::ERR_PROXY_CONNECTION_FAILED".to_string(),
+        )),
+    ]);
+    let delayer = RecordingRetryDelayer::default();
+    let options = BrowserLaunchOptions {
+        chrome_executable: PathBuf::from(r"C:\Chrome\chrome.exe"),
+        profile_dir: temp_dir.path().join("profile"),
+        visible: false,
+        navigation_timeout_secs: 15,
+        diagnostics: None,
+        stealth: None,
+    };
+
+    let error = load_page_with_retry_and_driver(
+        &driver,
+        &options,
+        "https://www.google.com/maps/search/Barcelona",
+        NavigationRetryOptions {
+            max_attempts: 2,
+            initial_backoff: Duration::from_millis(25),
+        },
+        &delayer,
+    )
+    .await
+    .expect_err("bad proxy navigation must fail");
+
+    assert_eq!(error.kind(), "navigation");
+    assert!(error.to_string().contains("ERR_PROXY_CONNECTION_FAILED"));
+    assert_eq!(driver.calls.lock().expect("calls").len(), 2);
+    assert_eq!(
+        delayer.attempts.lock().expect("attempts").as_slice(),
+        [(1, Duration::from_millis(25))]
+    );
+}
+
+#[tokio::test]
 async fn load_page_requires_manual_intervention_when_consent_redirect_has_no_auto_resolution() {
     let temp_dir = tempfile::tempdir().expect("temp dir");
     let driver = RecordingPageLoader::scripted(vec![Ok(NavigationOutcome::loaded(

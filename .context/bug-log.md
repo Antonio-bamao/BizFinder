@@ -19,3 +19,12 @@
 - 解决方案：在 insert_business 中对 phone trim，并把空字符串转换为 NULL 后再绑定 SQLite。
 - 预防措施：保留 collection_runner_normalizes_whitespace_phone_to_null_and_releases_quota 回归测试，要求存储和额度判定对空电话保持一致。
 - 状态：resolved
+
+## 验证码错误被 runner 统一标记为 failed
+- 现象：CollectionPipeline 在 load_page 返回 CaptchaDetected 后，runner 返回正确错误但 jobs.status 被写成 failed。
+- 触发条件：M6 故障注入测试从 load_page 注入 StageError::CaptchaDetected，并预置 last_cursor 后检查持久化状态。
+- 影响：用户无法从暂停态执行人工验证后继续，已有断点游标虽然保留但任务语义错误。
+- 根因：五个 public runner 包装器对任何 Err 都直接调用 fail_collection_job，没有复用已存在的 pause_job_for_captcha_with_pool 契约。
+- 解决方案：新增集中 finalize_collection_job_error；CaptchaDetected 调用 pause_job_for_captcha_with_pool 并保留游标，其他错误继续调用 fail_collection_job。
+- 预防措施：保留 collection_runner_pauses_on_captcha_and_preserves_cursor 回归测试，并要求新增 runner 入口统一经过验证码感知的错误收口。
+- 状态：resolved
