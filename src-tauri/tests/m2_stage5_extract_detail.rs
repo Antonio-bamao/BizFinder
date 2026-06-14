@@ -62,6 +62,26 @@ async fn extract_detail_keeps_phone_as_text_to_avoid_scientific_notation() {
 }
 
 #[tokio::test]
+async fn extract_detail_drops_invalid_short_phone_but_keeps_raw_text() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Short Phone Shop".to_string(),
+        phone_raw: Some("Tel: 12".to_string()),
+        address: None,
+        lat: None,
+        lng: None,
+        website: None,
+        source_url: Some("https://www.google.com/maps/place/short-phone".to_string()),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.phone, None);
+    assert_eq!(business.phone_raw.as_deref(), Some("Tel: 12"));
+}
+
+#[tokio::test]
 async fn extract_detail_parses_coordinates_from_google_maps_url_when_snapshot_lacks_them() {
     let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
         name: "Coordinate Source".to_string(),
@@ -82,6 +102,29 @@ async fn extract_detail_parses_coordinates_from_google_maps_url_when_snapshot_la
 
     assert_eq!(business.lat, Some(41.397158));
     assert_eq!(business.lng, Some(2.160873));
+}
+
+#[tokio::test]
+async fn extract_detail_rejects_out_of_range_coordinates_from_source_url() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Invalid Coordinates".to_string(),
+        phone_raw: None,
+        address: None,
+        lat: None,
+        lng: None,
+        website: None,
+        source_url: Some(
+            "https://www.google.com/maps/place/Invalid/@120.0,200.0,17z/data=!3d120.0!4d200.0"
+                .to_string(),
+        ),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.lat, None);
+    assert_eq!(business.lng, None);
 }
 
 #[tokio::test]
