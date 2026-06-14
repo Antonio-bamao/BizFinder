@@ -18,6 +18,7 @@ use crate::logging::{
     BrowserDiagnosticSource,
 };
 use crate::pipeline::resume::detect_captcha_challenge;
+use crate::pipeline::selectors::GOOGLE_MAPS_SELECTORS;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BrowserLaunchOptions {
@@ -438,7 +439,7 @@ impl ChromiumoxideMapsSession {
             .await
             .map_err(|error| StageError::Navigation(error.to_string()))?;
 
-        navigate_session_page(&page, url).await?;
+        navigate_session_page(&page, url, options.navigation_timeout_secs).await?;
 
         Ok(Self {
             browser,
@@ -465,7 +466,11 @@ impl ChromiumoxideMapsSession {
     }
 }
 
-async fn navigate_session_page(page: &Page, requested_url: &str) -> Result<(), StageError> {
+async fn navigate_session_page(
+    page: &Page,
+    requested_url: &str,
+    ready_timeout_secs: u64,
+) -> Result<(), StageError> {
     page.goto(requested_url)
         .await
         .map_err(|error| StageError::Navigation(error.to_string()))?;
@@ -476,7 +481,9 @@ async fn navigate_session_page(page: &Page, requested_url: &str) -> Result<(), S
             requested_url,
             &NavigationOutcome::loaded(final_url.clone()),
         )? {
-            NavigationClassification::Ready => return Ok(()),
+            NavigationClassification::Ready => {
+                return wait_for_results_feed(page, ready_timeout_secs).await;
+            }
             NavigationClassification::Interrupted(interruption) => match interruption.kind {
                 NavigationInterruptionKind::GoogleConsent => {
                     let _ = page
@@ -490,7 +497,7 @@ async fn navigate_session_page(page: &Page, requested_url: &str) -> Result<(), S
                     final_url = page_location(page).await?;
                 }
                 NavigationInterruptionKind::GoogleRegionalRedirect => {
-                    return Ok(());
+                    return wait_for_results_feed(page, ready_timeout_secs).await;
                 }
             },
         }
@@ -501,12 +508,61 @@ async fn navigate_session_page(page: &Page, requested_url: &str) -> Result<(), S
     ))
 }
 
+async fn wait_for_results_feed(page: &Page, timeout_secs: u64) -> Result<(), StageError> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(timeout_secs.max(1));
+    let feed_selector = js_string(GOOGLE_MAPS_SELECTORS.results_feed.css)?;
+
+    loop {
+        let expression = format!(
+            r#"
+(() => Boolean(document.querySelector({feed_selector})))()
+"#
+        );
+        let has_feed: bool = page
+            .evaluate_expression(expression)
+            .await
+            .map_err(|error| StageError::Navigation(error.to_string()))?
+            .into_value()
+            .map_err(|error| StageError::Parse(error.to_string()))?;
+
+        if has_feed {
+            return Ok(());
+        }
+
+        let url = page_location(page).await.unwrap_or_default();
+        let body_text = page_body_text(page).await.unwrap_or_default();
+        if detect_captcha_challenge(&url, &body_text) {
+            return Err(StageError::CaptchaDetected);
+        }
+
+        if std::time::Instant::now() >= deadline {
+            return Err(StageError::SelectorMissing(
+                GOOGLE_MAPS_SELECTORS.results_feed.css.to_string(),
+            ));
+        }
+
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
 async fn page_location(page: &Page) -> Result<String, StageError> {
     page.evaluate_expression("window.location.href")
         .await
         .map_err(|error| StageError::Navigation(error.to_string()))?
         .into_value()
         .map_err(|error| StageError::Navigation(error.to_string()))
+}
+
+async fn page_body_text(page: &Page) -> Result<String, StageError> {
+    page.evaluate_expression("document.body?.innerText || ''")
+        .await
+        .map_err(|error| StageError::Navigation(error.to_string()))?
+        .into_value()
+        .map_err(|error| StageError::Navigation(error.to_string()))
+}
+
+fn js_string(value: &str) -> Result<String, StageError> {
+    serde_json::to_string(value).map_err(|error| StageError::Parse(error.to_string()))
 }
 
 impl PageLoader for ChromiumoxidePageLoader {

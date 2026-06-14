@@ -55,3 +55,12 @@
 - 解决方案：Chrome detail driver 优先对有效 http(s) `PlaceRef.detail_url` 执行 `page.goto`，仅在 detail_url 缺失时回退旧的 feed 点击路径。
 - 预防措施：新增 `direct_detail_url` 单测；真实验收时关注 `open_detail` 的 selector_missing 聚集错误和 `scraped_count`/`last_cursor` 是否明显不匹配。
 - 状态：resolved
+
+## 真实采集进入滚动前结果列表未就绪
+- 现象：用户复测 job #2/#3 时，任务在 `scroll_results` 阶段直接失败，`scraped_count=0`，错误为 `selector missing: [role='feed']`。
+- 触发条件：真实 Google Maps 可见模式启动后，URL 已进入 Maps 搜索页，但 React 结果列表尚未渲染完成。
+- 影响：任务尚未进入详情点击阶段就失败，并释放所有预占额度；UI 显示 0% 失败。
+- 根因：持久会话 `navigate_session_page` 只判断导航 outcome 为 Maps ready，没有等待结果列表 feed 实际出现在 DOM 中。
+- 解决方案：在 `navigate_session_page` ready 后增加条件等待，最多等待 `navigation_timeout_secs` 秒直到 `[role='feed']` 出现；等待期间继续检测验证码。
+- 预防措施：真实可见模式验收时将 `scroll_results` 的首个 selector_missing 作为页面未就绪问题优先排查，不再归因到详情点击。
+- 状态：resolved

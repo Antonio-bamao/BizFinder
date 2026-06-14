@@ -309,3 +309,10 @@
 - 结果：打开第 0 条详情后不再依赖当前 DOM 里仍有结果 feed，后续结果可按已缓存 URL 独立打开；用户侧 debug app 已重新启动供复测。
 - 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml direct_detail_url` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage4_open_detail` 6 个测试通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner` 19 个测试通过。
 - 下一步：用户复测真实采集；若仍少量失败，优先看 `open_detail`/`extract_detail` 聚合错误，而不是只看 `scraped_count`。
+
+## 2026-06-14 23:52｜修复滚动前结果列表未就绪失败
+- 目标：修复用户复测 job #2/#3 在 `scroll_results` 阶段 0 条失败的问题。
+- 动作：读取 SQLite 与 `pipeline.jsonl`，确认失败点已从 `open_detail` 前移到 `scroll_results`，错误为 `selector missing: [role='feed']`；在持久浏览器会话导航 ready 后增加 `[role='feed']` 条件等待，并保留验证码检测。
+- 结果：导航到 Maps 搜索页后不再立即滚动，而是等真实结果列表 DOM 出现；已用临时 target 编译并启动修复版 BizFinder 供用户复测。
+- 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage2_load_page` 14 个测试通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner` 19 个测试通过。
+- 下一步：用户复测真实采集，重点观察是否进入 `open_detail`/`extract_detail` 阶段并逐步增加落库数。
