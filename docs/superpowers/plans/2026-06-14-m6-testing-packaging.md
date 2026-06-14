@@ -72,7 +72,7 @@ Expected: output includes `context is valid`.
 - Modify: `src-tauri/tests/m2_stage5_extract_detail.rs`
 - Modify only if RED proves necessary: `src-tauri/src/pipeline/detail.rs`
 
-- [ ] **Step 1: Write failing parser tests**
+- [x] **Step 1: Write failing parser tests**
 
 Add tests like:
 
@@ -121,7 +121,7 @@ async fn extract_detail_rejects_invalid_coordinates_from_source_url() {
 }
 ```
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run:
 
@@ -131,11 +131,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage5_extract_detai
 
 Expected: any new unmet behavior fails for the asserted reason, not because of compile errors.
 
-- [ ] **Step 3: Implement minimal fix**
+- [x] **Step 3: Implement minimal fix**
 
 Only change `src-tauri/src/pipeline/detail.rs` if the RED result proves a real gap. Keep helper scope private unless another module needs it.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run:
 
@@ -151,7 +151,7 @@ Expected: all `m2_stage5_extract_detail` tests pass.
 - Modify: `src-tauri/tests/m4_collection_runner.rs`
 - Modify only if RED proves necessary: `src-tauri/src/pipeline/runner.rs`
 
-- [ ] **Step 1: Write failing mock pipeline tests**
+- [x] **Step 1: Write failing mock pipeline tests**
 
 Add a test that uses the existing fake pipeline style to simulate two `PlaceRef` entries:
 
@@ -176,7 +176,7 @@ async fn runner_continues_after_skippable_detail_failure_in_mock_pipeline() {
 
 Use the actual helper names already present in `m4_collection_runner.rs`; keep the test offline and deterministic.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
 Run:
 
@@ -186,11 +186,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner
 
 Expected: fails only where runner behavior is missing.
 
-- [ ] **Step 3: Implement minimal fix**
+- [x] **Step 3: Implement minimal fix**
 
 Update `runner.rs` only enough to satisfy the mock pipeline test. Do not introduce real browser dependencies into the test.
 
-- [ ] **Step 4: Verify GREEN**
+- [x] **Step 4: Verify GREEN**
 
 Run:
 

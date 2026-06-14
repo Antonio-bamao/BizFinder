@@ -288,3 +288,10 @@
 - 结果：断网与坏代理保持 navigation 并在重试耗尽后失败；验证码任务改为 paused 且保留 last_cursor；选择器失效保持 selector_missing/failed；所有场景记录 JSONL 错误并释放未处理额度。
 - 验证：验证码测试先得到 failed 而红灯，最小修复后目标测试通过；cargo fmt --check、Rust 全量 cargo test 和 git diff --check 通过，真实 Google ignored smoke 未运行。
 - 下一步：完成 context 校验与提交，然后继续 M6 mock HTML 集成测试或真实巴塞罗那场景验收。
+
+## 2026-06-14 21:36｜完成 M6 单元测试与 mock 页面集成测试
+- 目标：完成单元测试（字段解析/URL 构造/电话规整/去重）+ 集成测试（mock 页面）。
+- 动作：按子代理分任务补齐字段、电话、坐标边界；新增 `dom_query` 静态 Google Maps 详情页 fixture，复用生产 CSS selector 和 `extract_detail_with_driver` 归一化路径；扩展 runner 单条可跳过失败继续处理下一条，并通过复审收窄 Navigation 可跳过条件。
+- 结果：URL 构造、字段解析、电话规整、去重、mock 页面解析、单条 Timeout/Selector/Parse 失败继续、致命浏览器 Navigation 失败保持终止均已有离线覆盖。
+- 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml -j 1` 使用临时 `CARGO_TARGET_DIR` 全量通过；`python C:\Users\m1591\.codex\skills\project-context-os\scripts\validate_context.py --project-root .` 通过；`git diff --check` 通过；真实 Google smoke 仍为 ignored 未运行。
+- 下一步：执行 M6 真实巴塞罗那「球衣店」场景端到端验收，先跑 ignored headless smoke，再按结果决定是否进入可见模式确认。

@@ -273,6 +273,7 @@
 - 输入：保存的 mock Maps HTML、解析规则、数据库 fixture。
 - 输出：稳定测试集，覆盖核心失败模式。
 - DoD（可自检的完成定义）：每种关键 parser/URL/去重行为有测试；mock 页面集成测试不依赖真实网络。
+- 实现备注：新增短电话 5 位拒绝与 6 位接受边界、snapshot 越界坐标校验与有效 URL 回退；新增 `dom_query` dev fixture 测试，使用生产 `GOOGLE_MAPS_SELECTORS` 从静态详情 HTML 生成 snapshot 后复用 `extract_detail_with_driver`；runner 对单条 Timeout/SelectorMissing/Parse/明确结果项缺失可跳过并继续，浏览器级 navigation 仍失败。
 - 明确不做：不替代真实手动验收。
 - 规模（S·M·L）：M
 

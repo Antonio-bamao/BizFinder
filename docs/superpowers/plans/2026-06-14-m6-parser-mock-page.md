@@ -15,7 +15,7 @@
 **Files:**
 - Modify: `src-tauri/tests/m2_stage5_extract_detail.rs`
 
-- [ ] **Step 1: Add invalid-phone and invalid-coordinate tests**
+- [x] **Step 1: Add invalid-phone and invalid-coordinate tests**
 
 Add:
 
@@ -66,7 +66,7 @@ async fn extract_detail_rejects_out_of_range_coordinates_from_source_url() {
 }
 ```
 
-- [ ] **Step 2: Run the parser target**
+- [x] **Step 2: Run the parser target**
 
 Run:
 
@@ -76,11 +76,11 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage5_extract_detai
 
 Expected: the new tests pass if current normalization already satisfies the contract. If either fails, the output must identify the phone-length or coordinate-range gap.
 
-- [ ] **Step 3: Apply a minimal parser fix only after RED**
+- [x] **Step 3: Apply a minimal parser fix only after RED**
 
 Modify `src-tauri/src/pipeline/detail.rs` only if Step 2 proves a gap. Keep the six-digit minimum and latitude/longitude range checks private to the detail module.
 
-- [ ] **Step 4: Verify URL and duplicate coverage remains GREEN**
+- [x] **Step 4: Verify URL and duplicate coverage remains GREEN**
 
 Run:
 
@@ -98,7 +98,7 @@ Expected: URL construction, field/phone parsing, coordinates, and duplicate-igno
 - Create: `src-tauri/tests/fixtures/google_maps_detail_missing_name.html`
 - Create: `src-tauri/tests/m6_mock_page.rs`
 
-- [ ] **Step 1: Add minimal HTML fixtures**
+- [x] **Step 1: Add minimal HTML fixtures**
 
 Create the complete fixture:
 
@@ -118,7 +118,7 @@ Create the complete fixture:
 
 Create the malformed fixture with `[role='main']` present but no `h1`, while retaining optional phone/address elements.
 
-- [ ] **Step 2: Add the fixture parser test with the desired driver API**
+- [x] **Step 2: Add the fixture parser test with the desired driver API**
 
 Add `dom_query = "0.27"` under `[dev-dependencies]`, then create `m6_mock_page.rs` with:
 
@@ -183,7 +183,7 @@ async fn mock_detail_page_reports_missing_business_name_selector() {
 }
 ```
 
-- [ ] **Step 3: Verify the mock-page tests**
+- [x] **Step 3: Verify the mock-page tests**
 
 Run:
 
@@ -200,7 +200,7 @@ Expected: both fixture tests pass without Chrome or network access.
 - Modify after RED: `src-tauri/src/pipeline/detail.rs`
 - Modify after RED: `src-tauri/src/pipeline/runner.rs`
 
-- [ ] **Step 1: Write the failing runner continuation test**
+- [x] **Step 1: Write the failing runner continuation test**
 
 Use `FakePipeline::open_detail_failure()` with two places, where index 0 returns `StageError::Timeout` and index 1 returns a valid business:
 
@@ -243,7 +243,7 @@ async fn collection_runner_skips_detail_timeout_and_saves_later_place() {
 }
 ```
 
-- [ ] **Step 2: Run and verify RED**
+- [x] **Step 2: Run and verify RED**
 
 Run:
 
@@ -253,7 +253,7 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner co
 
 Expected: FAIL because the current non-quota runner returns the first timeout and marks the job failed.
 
-- [ ] **Step 3: Expose the existing skippable-error classifier within the crate**
+- [x] **Step 3: Expose the existing skippable-error classifier within the crate**
 
 Change:
 
@@ -269,7 +269,7 @@ pub(crate) fn is_skippable_place_error(error: &StageError) -> bool
 
 Import it in `runner.rs` from `pipeline::detail`.
 
-- [ ] **Step 4: Continue after skippable errors in collection loops**
+- [x] **Step 4: Continue after skippable errors in collection loops**
 
 For the non-quota loop, wrap open/extract/save for one place in a result and:
 
@@ -283,7 +283,7 @@ match place_result {
 
 Apply the same classification in quota and persistent loops after the current place has been released/settled. Skippable errors continue; captcha and other non-skippable errors still return immediately. Do not increment progress for skipped places.
 
-- [ ] **Step 5: Update the existing quota timeout test**
+- [x] **Step 5: Update the existing quota timeout test**
 
 Rename the current test to `collection_runner_releases_failed_place_and_continues_with_quota` and assert a successful completion:
 
@@ -300,7 +300,7 @@ assert_eq!(
 
 Assert job status `done`, scraped count `1`, and only Business 1 is stored.
 
-- [ ] **Step 6: Verify runner tests are GREEN**
+- [x] **Step 6: Verify runner tests are GREEN**
 
 Run:
 
@@ -319,7 +319,7 @@ Expected: all runner tests pass, including quota release, captcha pause, failure
 - Modify: `.context/work-log.md`
 - Modify if RED exposes a defect: `.context/bug-log.md`
 
-- [ ] **Step 1: Mark parser and mock integration tasks complete**
+- [x] **Step 1: Mark parser and mock integration tasks complete**
 
 Check Task 2 and Task 3 in the M6 testing plan. Update current status to include:
 
@@ -329,11 +329,11 @@ M6 已完成 `单元测试（字段解析/URL构造/电话规整/去重）+ 集�
 
 Set the next step to the real Barcelona acceptance run.
 
-- [ ] **Step 2: Record any proven orchestration bug**
+- [x] **Step 2: Record any proven orchestration bug**
 
 If the RED runner test confirms one skippable place aborts the job, record symptom, root cause, resolution, and prevention in `.context/bug-log.md`.
 
-- [ ] **Step 3: Run targeted verification**
+- [x] **Step 3: Run targeted verification**
 
 Run:
 
@@ -344,7 +344,7 @@ cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage1_search_url --
 
 Expected: all targeted tests pass.
 
-- [ ] **Step 4: Run full verification**
+- [x] **Step 4: Run full verification**
 
 Run:
 
@@ -357,7 +357,7 @@ git diff --check
 
 Expected: all non-ignored Rust tests pass, context is valid, and formatting/diff checks succeed. The real Google smoke test remains ignored.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add .

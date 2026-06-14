@@ -28,3 +28,21 @@
 - 解决方案：新增集中 finalize_collection_job_error；CaptchaDetected 调用 pause_job_for_captcha_with_pool 并保留游标，其他错误继续调用 fail_collection_job。
 - 预防措施：保留 collection_runner_pauses_on_captcha_and_preserves_cursor 回归测试，并要求新增 runner 入口统一经过验证码感知的错误收口。
 - 状态：resolved
+
+## snapshot 直传越界坐标未校验
+- 现象：extract_detail_with_driver 对 driver 直接返回的 lat/lng 直接写入 Business，只有 URL fallback 坐标会经过范围校验。
+- 触发条件：M6 parser 边界测试让 BusinessDetailSnapshot 返回 lat=120/lng=200。
+- 影响：真实浏览器 DOM 提取如果产生越界坐标，结果表和地图可能保存不可用坐标。
+- 根因：坐标校验只挂在 parse_coordinates_from_maps_url 后，snapshot.lat.zip(snapshot.lng) 路径绕过 valid_coordinate。
+- 解决方案：对 snapshot 坐标先执行 valid_coordinate；无效时回退解析 source_url，source_url 也无效则保持 None。
+- 预防措施：保留 snapshot 越界、URL 越界以及 snapshot 越界但 URL 有效回退三组回归测试。
+- 状态：resolved
+
+## 可跳过 Navigation 分类过宽会吞浏览器级故障
+- 现象：runner 对 per-place Navigation 一律 continue，cdp disconnected 这类浏览器/会话级错误会被吞掉并可能把任务标记为 done。
+- 触发条件：Task 3 质量审查后新增 cdp disconnected 注入测试。
+- 影响：真实采集时浏览器连接断开可能静默丢失结果，日志有错误但任务状态误导用户。
+- 根因：复用了 detail 层批量打开的宽泛 skippable 分类，把所有 Navigation 都当作单条结果可跳过错误。
+- 解决方案：收窄 Navigation 可跳过条件，仅允许明确的 `result item at index ... was not found`，Timeout/SelectorMissing/Parse 保持可跳过，其他 Navigation 继续失败任务。
+- 预防措施：保留 collection_runner_keeps_browser_navigation_failure_fatal 回归测试，并在 runner 审查中区分 per-place DOM 缺失与浏览器/session 级故障。
+- 状态：resolved
