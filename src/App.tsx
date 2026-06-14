@@ -152,7 +152,7 @@ function getCountryLabel(country: LocationCountry): string {
 }
 
 function getCountryRegionName(country: LocationCountry): string {
-  return getCountryLabel(country);
+  return country.name || country.native || getCountryLabel(country);
 }
 
 function getStateLabel(state: LocationState): string {
@@ -160,11 +160,15 @@ function getStateLabel(state: LocationState): string {
 }
 
 function getStateRegionName(state: LocationState): string {
-  return getStateLabel(state);
+  return state.name || state.native || getStateLabel(state);
 }
 
 function getCityLabel(city: LocationCity): string {
   return city.zhName || city.native || city.name;
+}
+
+function getCityRegionName(city: LocationCity): string {
+  return city.name || city.native || getCityLabel(city);
 }
 
 function sortByName<T>(items: T[], getLabel: (item: T) => string): T[] {
@@ -179,7 +183,7 @@ export default function App() {
   const [draft, setDraft] = useState<SearchFormDraft>({
     region: "",
     countryCode: "ES",
-    country: "西班牙",
+    country: "Spain",
     provinceCode: "B",
     province: "Barcelona",
     city: "Barcelona",
@@ -1070,7 +1074,7 @@ export default function App() {
                           {cityOptions.map((city) => (
                             <option
                               key={`${city.country_code}-${city.state_code}-${city.id}`}
-                              value={getCityLabel(city)}
+                              value={getCityRegionName(city)}
                             >
                               {getCityLabel(city)}
                             </option>

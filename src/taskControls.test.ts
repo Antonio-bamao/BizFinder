@@ -83,10 +83,32 @@ test("search input builds hierarchical location range", () => {
   };
 
   assert.deepEqual(buildSearchInput(draft), {
-    region: "中国 广东省 广州市",
+    region: "广州市 广东省 中国",
     keyword: "咖啡馆",
     target_count: 120,
     visible_browser: false,
+  });
+});
+
+test("search input deduplicates matching province and city names", () => {
+  const draft: SearchFormDraft = {
+    region: "",
+    countryCode: "ES",
+    country: "Spain",
+    provinceCode: "B",
+    province: "Barcelona",
+    city: "Barcelona",
+    customRegion: "",
+    keyword: "camisetas fútbol",
+    quota: "200",
+    visibleBrowser: true,
+  };
+
+  assert.deepEqual(buildSearchInput(draft), {
+    region: "Barcelona Spain",
+    keyword: "camisetas fútbol",
+    target_count: 200,
+    visible_browser: true,
   });
 });
 

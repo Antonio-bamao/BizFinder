@@ -78,7 +78,8 @@ test("country location data has Chinese display names", () => {
 
   assert.equal(china?.zhName, "中国");
   assert.equal(spain?.zhName, "西班牙");
-  assert.match(app, /country: "西班牙"/);
+  assert.match(app, /function getCountryLabel/);
+  assert.match(app, /country: "Spain"/);
 });
 
 test("search and task management render as separate views", () => {

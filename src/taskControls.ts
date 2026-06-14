@@ -182,11 +182,23 @@ export function getSearchRegion(draft: SearchFormDraft): string {
     return customRegion;
   }
 
-  const locationParts = [draft.country, draft.province, draft.city]
+  const locationParts = [draft.city, draft.province, draft.country]
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((part, index, parts) => {
+      const normalized = normalizeLocationPart(part);
+      return (
+        parts.findIndex(
+          (candidate) => normalizeLocationPart(candidate) === normalized,
+        ) === index
+      );
+    });
 
   return locationParts.length > 0 ? locationParts.join(" ") : draft.region.trim();
+}
+
+function normalizeLocationPart(part: string): string {
+  return part.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 export function taskStatusFromJobControl(job: JobControlState): TaskStatus {
