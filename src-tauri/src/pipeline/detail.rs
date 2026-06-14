@@ -190,9 +190,17 @@ impl DetailPanelDriver for ChromiumoxideDetailPanelDriver {
         place: &PlaceRef,
     ) -> impl Future<Output = Result<(), StageError>> + Send {
         let page = self.page.clone();
+        let detail_url = direct_detail_url(place).map(ToString::to_string);
         let place_index = place.index;
 
         async move {
+            if let Some(detail_url) = detail_url {
+                page.goto(detail_url.as_str())
+                    .await
+                    .map_err(|error| StageError::Navigation(error.to_string()))?;
+                return Ok(());
+            }
+
             let feed_selector = js_string(GOOGLE_MAPS_SELECTORS.results_feed.css)?;
             let item_selector = js_string(GOOGLE_MAPS_SELECTORS.result_item.css)?;
             let expression = format!(
@@ -300,6 +308,15 @@ impl DetailPanelDriver for ChromiumoxideDetailPanelDriver {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
+    }
+}
+
+fn direct_detail_url(place: &PlaceRef) -> Option<&str> {
+    let url = place.detail_url.trim();
+    if url.starts_with("https://") || url.starts_with("http://") {
+        Some(url)
+    } else {
+        None
     }
 }
 
@@ -538,6 +555,39 @@ fn coordinate_len(value: &str) -> usize {
 
 fn valid_coordinate(lat: f64, lng: f64) -> bool {
     (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::direct_detail_url;
+    use crate::domain::PlaceRef;
+
+    #[test]
+    fn direct_detail_url_accepts_http_maps_urls() {
+        let place = place_with_url(" https://www.google.com/maps/place/example ");
+
+        assert_eq!(
+            direct_detail_url(&place),
+            Some("https://www.google.com/maps/place/example")
+        );
+    }
+
+    #[test]
+    fn direct_detail_url_rejects_empty_or_non_http_urls() {
+        assert_eq!(direct_detail_url(&place_with_url("   ")), None);
+        assert_eq!(
+            direct_detail_url(&place_with_url("javascript:alert(1)")),
+            None
+        );
+    }
+
+    fn place_with_url(detail_url: &str) -> PlaceRef {
+        PlaceRef {
+            index: 0,
+            title: "Place".to_string(),
+            detail_url: detail_url.to_string(),
+        }
+    }
 }
 
 pub(crate) fn is_skippable_place_error(error: &StageError) -> bool {

@@ -302,3 +302,10 @@
 - 结果：headless 与 visible 单样本均抓到 `Futbol Emotion Barcelona Diagonal Mar`，详情 URL 可提取，坐标 `41.4096335,2.2156867` 落在巴塞罗那范围内；未遇到验证码或网络阻断。
 - 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`BIZFINDER_GOOGLE_SMOKE_COUNT=1 cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored --nocapture` 通过；`BIZFINDER_GOOGLE_SMOKE_COUNT=1 BIZFINDER_GOOGLE_SMOKE_VISIBLE=1 cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored --nocapture` 通过。
 - 下一步：执行 M6 打包与 GDPR/Google Maps ToS 合规风险确认。
+
+## 2026-06-14 23:38｜修复真实采集只保存第一条
+- 目标：修复用户可见模式实测中采集 200 条却只落库 1 条、浏览器随后退出的问题。
+- 动作：读取 SQLite job/businesses/quota_decisions 与 `pipeline.jsonl`，确认 runner 已预占并释放 200 个名额，但第 1-11 条均在 `open_detail` 报 `selector missing: [role='feed']`；将 Chrome detail driver 改为优先按 `PlaceRef.detail_url` 直接导航详情页，缺 URL 时才回退旧的 feed 点击。
+- 结果：打开第 0 条详情后不再依赖当前 DOM 里仍有结果 feed，后续结果可按已缓存 URL 独立打开；用户侧 debug app 已重新启动供复测。
+- 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml direct_detail_url` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_stage4_open_detail` 6 个测试通过；`cargo test --manifest-path .\src-tauri\Cargo.toml --test m4_collection_runner` 19 个测试通过。
+- 下一步：用户复测真实采集；若仍少量失败，优先看 `open_detail`/`extract_detail` 聚合错误，而不是只看 `scraped_count`。

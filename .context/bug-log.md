@@ -46,3 +46,12 @@
 - 解决方案：收窄 Navigation 可跳过条件，仅允许明确的 `result item at index ... was not found`，Timeout/SelectorMissing/Parse 保持可跳过，其他 Navigation 继续失败任务。
 - 预防措施：保留 collection_runner_keeps_browser_navigation_failure_fatal 回归测试，并在 runner 审查中区分 per-place DOM 缺失与浏览器/session 级故障。
 - 状态：resolved
+
+## 真实采集只落库第一条后任务完成
+- 现象：用户可见模式采集 200 条时，任务显示 done，但 `scraped_count=1`、`last_cursor=place_index:0`；浏览器随后关闭。
+- 触发条件：真实 Google Maps 采集 `西班牙 Barcelona Barcelona / Camiseta de fútbol`，打开第 0 条详情后继续处理后续结果。
+- 影响：结果表和地图只显示第一家商家；后续结果因 `open_detail` 找不到 `[role='feed']` 被当作单条可跳过失败，用户误以为浏览器采集一个就退出。
+- 根因：`ChromiumoxideDetailPanelDriver::click_result` 已有 `PlaceRef.detail_url`，但仍每次从当前 DOM 查找结果列表 feed 并按 index 点击；进入第一条详情后 Google Maps 移除/隐藏 feed，后续 index 全部无法点击。
+- 解决方案：Chrome detail driver 优先对有效 http(s) `PlaceRef.detail_url` 执行 `page.goto`，仅在 detail_url 缺失时回退旧的 feed 点击路径。
+- 预防措施：新增 `direct_detail_url` 单测；真实验收时关注 `open_detail` 的 selector_missing 聚集错误和 `scraped_count`/`last_cursor` 是否明显不匹配。
+- 状态：resolved
