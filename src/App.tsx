@@ -25,6 +25,7 @@ import {
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getCsvExportMessage,
+  getDefaultExportFileName,
   getExportButtonLabel,
   getInitialSelectedBusinessId,
   getJobHistorySummary,
@@ -44,6 +45,7 @@ import {
   taskStatusFromJobControl,
   type BusinessResultRow,
   type CsvExportResult,
+  type ExportFormat,
   type ExportScope,
   type JobControlState,
   type JobHistoryRow,
@@ -700,6 +702,22 @@ export default function App() {
     setResultSort((current) => getNextResultSort(current, sortBy));
   };
 
+  const selectExportPath = async (
+    format: ExportFormat,
+    scope: ExportScope,
+  ): Promise<string | null> => {
+    const defaultFileName = getDefaultExportFileName(
+      format,
+      scope,
+      activeJob?.job_id ?? null,
+    );
+
+    return await invoke<string | null>("select_export_path", {
+      defaultFileName,
+      extension: format === "csv" ? "csv" : "xlsx",
+    });
+  };
+
   const exportCsv = async (scope: ExportScope) => {
     if (!activeJob && scope !== "all") {
       setMessage("缺少当前任务，无法导出");
@@ -707,12 +725,20 @@ export default function App() {
     }
 
     setCsvExportScope(scope);
-    setMessage("正在导出 CSV");
+    setMessage("请选择 CSV 保存位置");
     try {
+      const path = await selectExportPath("csv", scope);
+      if (!path) {
+        setMessage("已取消 CSV 导出");
+        return;
+      }
+
+      setMessage("正在导出 CSV");
       const exported = await invoke<CsvExportResult>("export_business_results_csv", {
         jobId: activeJob?.job_id ?? null,
         filter: resultFilter,
         scope,
+        path,
       });
       setLastExport(exported);
       setMessage(getCsvExportMessage(exported));
@@ -730,12 +756,20 @@ export default function App() {
     }
 
     setXlsxExportScope(scope);
-    setMessage("正在导出 Excel");
+    setMessage("请选择 Excel 保存位置");
     try {
+      const path = await selectExportPath("xlsx", scope);
+      if (!path) {
+        setMessage("已取消 Excel 导出");
+        return;
+      }
+
+      setMessage("正在导出 Excel");
       const exported = await invoke<CsvExportResult>("export_business_results_xlsx", {
         jobId: activeJob?.job_id ?? null,
         filter: resultFilter,
         scope,
+        path,
       });
       setLastExport(exported);
       setMessage(getXlsxExportMessage(exported, scope));
@@ -746,9 +780,13 @@ export default function App() {
     }
   };
 
-  const openExportsDir = async () => {
+  const openLastExportDir = async () => {
+    if (!lastExport) {
+      return;
+    }
+
     try {
-      await invoke("open_exports_dir");
+      await invoke("open_export_parent_dir", { path: lastExport.path });
     } catch (error) {
       setMessage(`打开导出目录失败：${getStageErrorMessage(error)}`);
     }
@@ -793,8 +831,8 @@ export default function App() {
       <button
         type="button"
         className="secondary-button"
-        disabled={isExporting}
-        onClick={openExportsDir}
+        disabled={!lastExport || isExporting}
+        onClick={openLastExportDir}
       >
         打开目录
       </button>

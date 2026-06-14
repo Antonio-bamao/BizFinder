@@ -348,6 +348,21 @@ export function getExportButtonLabel(
   return `${format === "csv" ? "CSV" : "Excel"} ${getExportScopeLabel(scope)}`;
 }
 
+export function getDefaultExportFileName(
+  format: ExportFormat,
+  scope: ExportScope,
+  jobId: number | null,
+): string {
+  const extension = format === "csv" ? "csv" : "xlsx";
+  if (scope === "all") {
+    return `bizfinder-all.${extension}`;
+  }
+
+  const safeJobId = jobId ?? "current";
+  const suffix = scope === "filter" ? "-filtered" : "";
+  return `bizfinder-job-${safeJobId}${suffix}.${extension}`;
+}
+
 export function getJobHistorySummary(row: JobHistoryRow): string {
   return `新增 ${row.new_count} / 未新增 ${row.existing_count} / 已处理 ${row.scraped_count}`;
 }

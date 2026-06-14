@@ -243,9 +243,10 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
     )
     .await;
 
+    let export_path = temp_dir.path().join("picked-filtered.csv");
     let exported = export_business_results_csv_with_pool(
         &pool,
-        temp_dir.path(),
+        &export_path,
         Some(job.job_id),
         Some("球衣".to_string()),
         "filter",
@@ -256,7 +257,7 @@ async fn csv_export_writes_utf8_bom_header_and_filtered_rows() {
     let content = String::from_utf8(bytes[3..].to_vec()).expect("utf8 csv");
 
     assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
-    assert!(exported.path.ends_with("bizfinder-job-1-filtered.csv"));
+    assert_eq!(exported.path, export_path.to_string_lossy());
     assert!(content.starts_with("name,phone,address,lat,lng,website,source_url,scraped_at\n"));
     assert!(content.contains("\"Alpha, 球衣店\",+34600000001,\"A \"\"Street\"\"\",,,,"));
     assert!(!content.contains("Bravo Store"));
@@ -297,34 +298,32 @@ async fn csv_export_writes_files_for_task_filter_and_all_scopes() {
     )
     .await;
 
+    let filtered_path = temp_dir.path().join("manual-filtered.csv");
+    let task_path = temp_dir.path().join("manual-task.csv");
+    let all_path = temp_dir.path().join("manual-all.csv");
     let filtered = export_business_results_csv_with_pool(
         &pool,
-        temp_dir.path(),
+        &filtered_path,
         Some(job.job_id),
         Some("Alpha".to_string()),
         "filter",
     )
     .await
     .expect("filtered csv");
-    let task = export_business_results_csv_with_pool(
-        &pool,
-        temp_dir.path(),
-        Some(job.job_id),
-        None,
-        "task",
-    )
-    .await
-    .expect("task csv");
-    let all = export_business_results_csv_with_pool(&pool, temp_dir.path(), None, None, "all")
+    let task =
+        export_business_results_csv_with_pool(&pool, &task_path, Some(job.job_id), None, "task")
+            .await
+            .expect("task csv");
+    let all = export_business_results_csv_with_pool(&pool, &all_path, None, None, "all")
         .await
         .expect("all csv");
 
     assert_eq!(filtered.row_count, 1);
     assert_eq!(task.row_count, 2);
     assert_eq!(all.row_count, 3);
-    assert!(filtered.path.ends_with("bizfinder-job-1-filtered.csv"));
-    assert!(task.path.ends_with("bizfinder-job-1.csv"));
-    assert!(all.path.ends_with("bizfinder-all.csv"));
+    assert_eq!(filtered.path, filtered_path.to_string_lossy());
+    assert_eq!(task.path, task_path.to_string_lossy());
+    assert_eq!(all.path, all_path.to_string_lossy());
 }
 
 #[tokio::test]
@@ -362,25 +361,23 @@ async fn xlsx_export_writes_workbook_for_task_filter_and_all_scopes() {
     )
     .await;
 
+    let filtered_path = temp_dir.path().join("manual-filtered.xlsx");
+    let task_path = temp_dir.path().join("manual-task.xlsx");
+    let all_path = temp_dir.path().join("manual-all.xlsx");
     let filtered = export_business_results_xlsx_with_pool(
         &pool,
-        temp_dir.path(),
+        &filtered_path,
         Some(job.job_id),
         Some("Alpha".to_string()),
         "filter",
     )
     .await
     .expect("filtered xlsx");
-    let task = export_business_results_xlsx_with_pool(
-        &pool,
-        temp_dir.path(),
-        Some(job.job_id),
-        None,
-        "task",
-    )
-    .await
-    .expect("task xlsx");
-    let all = export_business_results_xlsx_with_pool(&pool, temp_dir.path(), None, None, "all")
+    let task =
+        export_business_results_xlsx_with_pool(&pool, &task_path, Some(job.job_id), None, "task")
+            .await
+            .expect("task xlsx");
+    let all = export_business_results_xlsx_with_pool(&pool, &all_path, None, None, "all")
         .await
         .expect("all xlsx");
 
@@ -392,6 +389,37 @@ async fn xlsx_export_writes_workbook_for_task_filter_and_all_scopes() {
         assert!(bytes.starts_with(b"PK"));
         assert!(bytes.len() > 1_000);
     }
+}
+
+#[tokio::test]
+async fn export_rejects_mismatched_file_extensions() {
+    let pool = test_pool().await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let job = start_collection_job_with_pool(&pool, search_input())
+        .await
+        .expect("start job");
+
+    let csv_error = export_business_results_csv_with_pool(
+        &pool,
+        &temp_dir.path().join("wrong.xlsx"),
+        Some(job.job_id),
+        None,
+        "task",
+    )
+    .await
+    .expect_err("csv export should reject xlsx path");
+    let xlsx_error = export_business_results_xlsx_with_pool(
+        &pool,
+        &temp_dir.path().join("wrong.csv"),
+        Some(job.job_id),
+        None,
+        "task",
+    )
+    .await
+    .expect_err("xlsx export should reject csv path");
+
+    assert!(csv_error.to_string().contains(".csv"));
+    assert!(xlsx_error.to_string().contains(".xlsx"));
 }
 
 #[tokio::test]

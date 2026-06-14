@@ -6,6 +6,7 @@ import {
   buildMapillaryFallbackUrl,
   getBusinessMapPoints,
   getCsvExportMessage,
+  getDefaultExportFileName,
   getExportButtonLabel,
   getExportScopeLabel,
   getXlsxExportMessage,
@@ -430,6 +431,12 @@ test("export controls label csv and excel scopes consistently", () => {
   assert.equal(getExportScopeLabel("all"), "全部");
   assert.equal(getExportButtonLabel("csv", "task", false), "CSV 任务");
   assert.equal(getExportButtonLabel("xlsx", "filter", true), "导出中");
+  assert.equal(getDefaultExportFileName("csv", "task", 7), "bizfinder-job-7.csv");
+  assert.equal(
+    getDefaultExportFileName("xlsx", "filter", 7),
+    "bizfinder-job-7-filtered.xlsx",
+  );
+  assert.equal(getDefaultExportFileName("xlsx", "all", null), "bizfinder-all.xlsx");
 });
 
 test("job history summary reports new and non-new counts", () => {
