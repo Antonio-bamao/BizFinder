@@ -167,6 +167,9 @@ async fn smoke_real_google_maps_extracts_one_business_per_query(
             business.name
         );
         assert!(!business.source_url.trim().is_empty());
+        if case_index == 0 {
+            assert_barcelona_coordinates(case_index + 1, business.lat, business.lng);
+        }
 
         browser.close().await?;
         for task in diagnostic_tasks {
@@ -179,10 +182,24 @@ async fn smoke_real_google_maps_extracts_one_business_per_query(
 }
 
 const SMOKE_QUERIES: [(&str, &str); 3] = [
-    ("Barcelona", "camisetas de futbol"),
+    ("Barcelona Spain", "tienda camisetas futbol"),
     ("Madrid", "cafeteria"),
     ("Valencia", "floristeria"),
 ];
+
+fn assert_barcelona_coordinates(case_index: usize, lat: Option<f64>, lng: Option<f64>) {
+    let lat = lat.unwrap_or_else(|| {
+        panic!("smoke case {case_index} did not extract latitude for Barcelona acceptance")
+    });
+    let lng = lng.unwrap_or_else(|| {
+        panic!("smoke case {case_index} did not extract longitude for Barcelona acceptance")
+    });
+
+    assert!(
+        (41.30..=41.50).contains(&lat) && (2.05..=2.25).contains(&lng),
+        "smoke case {case_index} extracted coordinates outside Barcelona: {lat},{lng}"
+    );
+}
 
 fn is_real_business_name(name: &str) -> bool {
     !matches!(

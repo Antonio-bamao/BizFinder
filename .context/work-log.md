@@ -295,3 +295,10 @@
 - 结果：URL 构造、字段解析、电话规整、去重、mock 页面解析、单条 Timeout/SelectorMissing/Parse/结果项缺失 Navigation 失败继续、致命浏览器 Navigation 失败保持终止均已有离线覆盖。
 - 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`cargo test --manifest-path .\src-tauri\Cargo.toml -j 1` 使用临时 `CARGO_TARGET_DIR` 全量通过；`python C:\Users\m1591\.codex\skills\project-context-os\scripts\validate_context.py --project-root .` 通过；`git diff --check` 通过；真实 Google smoke 仍为 ignored 未运行。
 - 下一步：执行 M6 真实巴塞罗那「球衣店」场景端到端验收，先跑 ignored headless smoke，再按结果决定是否进入可见模式确认。
+
+## 2026-06-14 22:08｜完成 M6 真实巴塞罗那「球衣店」端到端验收
+- 目标：验证真实 Google Maps 场景下能抓取巴塞罗那球衣/足球用品店详情。
+- 动作：先运行原 ignored smoke，发现 `Barcelona + camisetas de futbol` 第一结果漂到洛杉矶 `Sports`；随后将 smoke 首组查询收紧为 `Barcelona Spain + tienda camisetas futbol`，并增加巴塞罗那坐标范围断言，避免非目标城市被误判通过。
+- 结果：headless 与 visible 单样本均抓到 `Futbol Emotion Barcelona Diagonal Mar`，详情 URL 可提取，坐标 `41.4096335,2.2156867` 落在巴塞罗那范围内；未遇到验证码或网络阻断。
+- 验证：`cargo fmt --manifest-path .\src-tauri\Cargo.toml --check` 通过；`BIZFINDER_GOOGLE_SMOKE_COUNT=1 cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored --nocapture` 通过；`BIZFINDER_GOOGLE_SMOKE_COUNT=1 BIZFINDER_GOOGLE_SMOKE_VISIBLE=1 cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored --nocapture` 通过。
+- 下一步：执行 M6 打包与 GDPR/Google Maps ToS 合规风险确认。

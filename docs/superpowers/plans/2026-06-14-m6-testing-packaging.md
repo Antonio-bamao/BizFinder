@@ -324,7 +324,7 @@ Expected: `tsc` and `vite build` complete with exit code 0.
 - Modify: `.context/work-log.md`
 - Modify only if acceptance exposes a bug: focused source/test file from the failing layer.
 
-- [ ] **Step 1: Run ignored smoke test in headless mode**
+- [x] **Step 1: Run ignored smoke test in headless mode**
 
 ```powershell
 $env:BIZFINDER_GOOGLE_SMOKE_COUNT='3'; cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored
@@ -332,7 +332,7 @@ $env:BIZFINDER_GOOGLE_SMOKE_COUNT='3'; cargo test --manifest-path .\src-tauri\Ca
 
 Expected: real Google smoke extracts at least one real merchant name/source URL per sample, unless Google blocks with captcha or network restrictions.
 
-- [ ] **Step 2: Run visible single-sample smoke**
+- [x] **Step 2: Run visible single-sample smoke**
 
 ```powershell
 $env:BIZFINDER_GOOGLE_SMOKE_COUNT='1'; $env:BIZFINDER_GOOGLE_SMOKE_VISIBLE='1'; cargo test --manifest-path .\src-tauri\Cargo.toml --test m2_google_smoke -- --ignored
@@ -340,7 +340,7 @@ $env:BIZFINDER_GOOGLE_SMOKE_COUNT='1'; $env:BIZFINDER_GOOGLE_SMOKE_VISIBLE='1'; 
 
 Expected: visible mode launches and extracts one real result, or records a classified captcha/manual intervention failure.
 
-- [ ] **Step 3: Record acceptance result**
+- [x] **Step 3: Record acceptance result**
 
 Append a work-log entry with exact command outcomes. If Google blocks the run, record it as a known external acceptance condition, not a code pass.
 

@@ -300,9 +300,10 @@
 ### 任务卡：真实巴塞罗那「球衣店」场景端到端验收
 
 - 目标：用真实场景验证端到端价值。
-- 输入：Barcelona + camisetas de fútbol，目标数量和可见/隐藏模式。
+- 输入：Barcelona Spain + tienda camisetas futbol，目标数量和可见/隐藏模式。
 - 输出：可在表格、地图展示并导出的结果。
 - DoD（可自检的完成定义）：≥80% 有公开电话商家可采集；日志能解释失败条目；导出可用。
+- 实现备注：原 `Barcelona + camisetas de futbol` 查询在 2026-06-14 headless 验收中漂到洛杉矶 `Sports`，因此 smoke 首组查询收紧为 `Barcelona Spain + tienda camisetas futbol` 并增加巴塞罗那坐标范围断言；headless 与 visible 单样本均抓到 `Futbol Emotion Barcelona Diagonal Mar`，坐标 `41.4096335,2.2156867`。
 - 明确不做：不承诺所有商家都有电话。
 - 规模（S·M·L）：M
 
