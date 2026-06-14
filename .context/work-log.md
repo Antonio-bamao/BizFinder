@@ -267,3 +267,10 @@
 - 结果：暂停会让 runner 在下一条前干净退出且不标 done；继续会真正重启 runner 并沿用原 reservation；confirm 失败不会静默丢失，会留下 pending 补偿记录；额度预占挂住风险收敛。
 - 验证：新增 runner/command 编排测试先红后绿；`cargo test --manifest-path .\src-tauri\Cargo.toml` 全套通过；`npm test` 前端 19 个测试与脚本 4 个测试通过。
 - 下一步：进入 M6 测试验收 + 打包。
+
+## 2026-06-14 19:38｜进入 M6 测试验收与打包
+- 目标：进入 M6 测试验收与打包
+- 动作：推送 M1-M5.5 本地提交后读取 .context，确认 M6 阶段任务和首卡边界，创建 M6 执行计划，并将 current-status 切换到 M6。
+- 结果：M6 入口已明确：先补离线 parser/mock 集成测试，再做失败注入、边界、真实巴塞罗那验收和打包。
+- 验证：git push origin main 已成功；已读取 master-plan/current-status/task-breakdown/design/work-log；M6 计划已写入 docs/superpowers/plans/2026-06-14-m6-testing-packaging.md。
+- 下一步：执行 M6 首卡：单元测试 + mock 页面集成测试。
