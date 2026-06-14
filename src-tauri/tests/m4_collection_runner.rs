@@ -139,6 +139,43 @@ async fn collection_runner_skips_detail_timeout_and_saves_later_place() {
 }
 
 #[tokio::test]
+async fn collection_runner_keeps_browser_navigation_failure_fatal() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::browser_navigation_failure();
+
+    let error = run_collection_job_with_pipeline(&pool, &log_file, job_id, &input, &pipeline)
+        .await
+        .expect_err("browser navigation failure must fail the job");
+
+    assert_eq!(error.kind(), "navigation");
+    assert!(error.to_string().contains("cdp disconnected"));
+
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status, error_summary FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "failed");
+    assert!(row
+        .1
+        .as_deref()
+        .is_some_and(|summary| summary.contains("cdp disconnected")));
+
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM businesses WHERE job_id = ? ORDER BY id")
+            .bind(job_id)
+            .fetch_all(&pool)
+            .await
+            .expect("business rows");
+    assert!(rows.is_empty());
+}
+
+#[tokio::test]
 async fn collection_runner_persists_network_failure_and_releases_quota() {
     let pool = test_pool().await;
     let input = search_input();
@@ -686,6 +723,7 @@ struct FakePipeline {
     load_failure: Option<InjectedFailure>,
     fail_scroll: bool,
     fail_open_index: Option<usize>,
+    browser_navigation_failure_index: Option<usize>,
     with_phone: bool,
     whitespace_phone: bool,
     one_place: bool,
@@ -704,6 +742,7 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
+            browser_navigation_failure_index: None,
             with_phone: false,
             whitespace_phone: false,
             one_place: false,
@@ -715,6 +754,7 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: true,
             fail_open_index: None,
+            browser_navigation_failure_index: None,
             with_phone: false,
             whitespace_phone: false,
             one_place: false,
@@ -726,6 +766,7 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
+            browser_navigation_failure_index: None,
             with_phone: true,
             whitespace_phone: false,
             one_place: false,
@@ -737,6 +778,19 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: false,
             fail_open_index: Some(0),
+            browser_navigation_failure_index: None,
+            with_phone: true,
+            whitespace_phone: false,
+            one_place: false,
+        }
+    }
+
+    fn browser_navigation_failure() -> Self {
+        Self {
+            load_failure: None,
+            fail_scroll: false,
+            fail_open_index: None,
+            browser_navigation_failure_index: Some(0),
             with_phone: true,
             whitespace_phone: false,
             one_place: false,
@@ -748,6 +802,7 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
+            browser_navigation_failure_index: None,
             with_phone: true,
             whitespace_phone: false,
             one_place: true,
@@ -759,6 +814,7 @@ impl FakePipeline {
             load_failure: None,
             fail_scroll: false,
             fail_open_index: None,
+            browser_navigation_failure_index: None,
             with_phone: false,
             whitespace_phone: true,
             one_place: true,
@@ -834,9 +890,12 @@ impl CollectionPipeline for FakePipeline {
 
     fn open_detail(&self, place: &PlaceRef) -> impl Future<Output = Result<(), StageError>> + Send {
         let should_fail = self.fail_open_index == Some(place.index);
+        let should_browser_fail = self.browser_navigation_failure_index == Some(place.index);
         async move {
             if should_fail {
                 Err(StageError::Timeout("detail panel".to_string()))
+            } else if should_browser_fail {
+                Err(StageError::Navigation("cdp disconnected".to_string()))
             } else {
                 Ok(())
             }

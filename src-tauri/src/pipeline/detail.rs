@@ -541,11 +541,11 @@ fn valid_coordinate(lat: f64, lng: f64) -> bool {
 }
 
 pub(crate) fn is_skippable_place_error(error: &StageError) -> bool {
-    matches!(
-        error,
-        StageError::Navigation(_)
-            | StageError::SelectorMissing(_)
-            | StageError::Timeout(_)
-            | StageError::Parse(_)
-    )
+    match error {
+        StageError::Navigation(message) => {
+            message.starts_with("result item at index ") && message.ends_with(" was not found")
+        }
+        StageError::SelectorMissing(_) | StageError::Timeout(_) | StageError::Parse(_) => true,
+        _ => false,
+    }
 }
