@@ -19,8 +19,8 @@ use crate::pipeline::browser::{
     BrowserDiagnosticsConfig, BrowserLaunchOptions, ChromiumoxideMapsSession,
 };
 use crate::pipeline::detail::{
-    extract_detail_with_driver, open_detail_with_driver, ChromiumoxideDetailPanelDriver,
-    OpenDetailOptions,
+    extract_detail_with_driver, is_skippable_place_error, open_detail_with_driver,
+    ChromiumoxideDetailPanelDriver, OpenDetailOptions,
 };
 use crate::pipeline::results::{
     scroll_results_with_driver, ChromiumoxideResultListDriver, ScrollResultsOptions,
@@ -447,33 +447,43 @@ where
     .await?;
 
     for place in places {
-        run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
-            pipeline.open_detail(session, &place)
-        })
-        .await?;
+        let place_result = async {
+            run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
+                pipeline.open_detail(session, &place)
+            })
+            .await?;
 
-        let business = run_job_stage(
-            log_file,
-            job_id,
-            "extract_detail",
-            Some(place.index),
-            || pipeline.extract_detail(session, &place),
-        )
-        .await?;
+            let business = run_job_stage(
+                log_file,
+                job_id,
+                "extract_detail",
+                Some(place.index),
+                || pipeline.extract_detail(session, &place),
+            )
+            .await?;
 
-        run_job_stage(
-            log_file,
-            job_id,
-            "save_business",
-            Some(place.index),
-            || async {
-                upsert_business_with_pool(pool, job_id, &business)
-                    .await
-                    .map(|_| ())
-            },
-        )
-        .await?;
-        record_place_progress(pool, job_id, place.index).await?;
+            run_job_stage(
+                log_file,
+                job_id,
+                "save_business",
+                Some(place.index),
+                || async {
+                    upsert_business_with_pool(pool, job_id, &business)
+                        .await
+                        .map(|_| ())
+                },
+            )
+            .await?;
+            record_place_progress(pool, job_id, place.index).await
+        }
+        .await;
+
+        if let Err(error) = place_result {
+            if is_skippable_place_error(&error) {
+                continue;
+            }
+            return Err(error);
+        }
     }
 
     Ok(())
@@ -502,33 +512,43 @@ async fn run_collection_job_inner(
     .await?;
 
     for place in places {
-        run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
-            pipeline.open_detail(&place)
-        })
-        .await?;
+        let place_result = async {
+            run_job_stage(log_file, job_id, "open_detail", Some(place.index), || {
+                pipeline.open_detail(&place)
+            })
+            .await?;
 
-        let business = run_job_stage(
-            log_file,
-            job_id,
-            "extract_detail",
-            Some(place.index),
-            || pipeline.extract_detail(&place),
-        )
-        .await?;
+            let business = run_job_stage(
+                log_file,
+                job_id,
+                "extract_detail",
+                Some(place.index),
+                || pipeline.extract_detail(&place),
+            )
+            .await?;
 
-        run_job_stage(
-            log_file,
-            job_id,
-            "save_business",
-            Some(place.index),
-            || async {
-                upsert_business_with_pool(pool, job_id, &business)
-                    .await
-                    .map(|_| ())
-            },
-        )
-        .await?;
-        record_place_progress(pool, job_id, place.index).await?;
+            run_job_stage(
+                log_file,
+                job_id,
+                "save_business",
+                Some(place.index),
+                || async {
+                    upsert_business_with_pool(pool, job_id, &business)
+                        .await
+                        .map(|_| ())
+                },
+            )
+            .await?;
+            record_place_progress(pool, job_id, place.index).await
+        }
+        .await;
+
+        if let Err(error) = place_result {
+            if is_skippable_place_error(&error) {
+                continue;
+            }
+            return Err(error);
+        }
     }
 
     transition_job_status_with_pool(pool, job_id, JobStatus::Done, None, None).await?;
@@ -655,6 +675,10 @@ async fn run_collection_job_inner_with_quota(
         {
             Ok(()) => {
                 settled.insert(place.index);
+            }
+            Err(error) if is_skippable_place_error(&error) => {
+                settled.insert(place.index);
+                continue;
             }
             Err(error) => {
                 settled.insert(place.index);
@@ -847,6 +871,10 @@ where
         {
             Ok(()) => {
                 settled.insert(place.index);
+            }
+            Err(error) if is_skippable_place_error(&error) => {
+                settled.insert(place.index);
+                continue;
             }
             Err(error) => {
                 settled.insert(place.index);

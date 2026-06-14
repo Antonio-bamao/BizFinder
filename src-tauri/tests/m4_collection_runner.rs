@@ -98,6 +98,47 @@ async fn collection_runner_fails_job_and_logs_stage_error() {
 }
 
 #[tokio::test]
+async fn collection_runner_skips_detail_timeout_and_saves_later_place() {
+    let pool = test_pool().await;
+    let input = search_input();
+    let job_id = running_job(&pool, &input).await;
+    let temp_dir = tempfile::tempdir().expect("temp dir");
+    let log_file = temp_dir.path().join("pipeline.jsonl");
+    let pipeline = FakePipeline::open_detail_failure();
+
+    run_collection_job_with_pipeline(&pool, &log_file, job_id, &input, &pipeline)
+        .await
+        .expect("runner skips failed place and completes");
+
+    let row: (String, i64, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT status, scraped_count, last_cursor, error_summary FROM jobs WHERE id = ?",
+    )
+    .bind(job_id)
+    .fetch_one(&pool)
+    .await
+    .expect("job row");
+    assert_eq!(row.0, "done");
+    assert_eq!(row.1, 1);
+    assert_eq!(row.2.as_deref(), Some("place_index:1"));
+    assert_eq!(row.3, None);
+
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM businesses WHERE job_id = ? ORDER BY id")
+            .bind(job_id)
+            .fetch_all(&pool)
+            .await
+            .expect("business rows");
+    assert_eq!(rows, vec![("Business 1".to_string(),)]);
+
+    let log_content = std::fs::read_to_string(log_file).expect("read log");
+    assert!(log_content.contains(r#""stage":"open_detail""#));
+    assert!(log_content.contains(r#""outcome":"error""#));
+    assert!(log_content.contains("detail panel"));
+    assert!(log_content.contains(r#""stage":"save_business""#));
+    assert!(log_content.contains(r#""place_index":1"#));
+}
+
+#[tokio::test]
 async fn collection_runner_persists_network_failure_and_releases_quota() {
     let pool = test_pool().await;
     let input = search_input();
@@ -336,21 +377,36 @@ async fn collection_runner_releases_reserved_item_when_open_detail_fails() {
     let pipeline = FakePipeline::open_detail_failure();
     let quota = RecordingQuotaClient::default();
 
-    let error = run_collection_job_with_pipeline_and_quota(
-        &pool, &log_file, job_id, &input, &pipeline, &quota,
-    )
-    .await
-    .expect_err("runner fails");
+    run_collection_job_with_pipeline_and_quota(&pool, &log_file, job_id, &input, &pipeline, &quota)
+        .await
+        .expect("runner skips failed place and completes");
 
-    assert!(matches!(error, StageError::Timeout(_)));
     assert_eq!(
         quota.events(),
         [
             "reserve:2",
             "release:reservation-1:0:stage_failed",
-            "release:reservation-1:1:stage_failed"
+            "release:reservation-1:1:duplicate_or_empty_phone"
         ]
     );
+
+    let row: (String, i64, Option<String>) =
+        sqlx::query_as("SELECT status, scraped_count, last_cursor FROM jobs WHERE id = ?")
+            .bind(job_id)
+            .fetch_one(&pool)
+            .await
+            .expect("job row");
+    assert_eq!(row.0, "done");
+    assert_eq!(row.1, 1);
+    assert_eq!(row.2.as_deref(), Some("place_index:1"));
+
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM businesses WHERE job_id = ? ORDER BY id")
+            .bind(job_id)
+            .fetch_all(&pool)
+            .await
+            .expect("business rows");
+    assert_eq!(rows, vec![("Business 1".to_string(),)]);
 }
 
 #[tokio::test]

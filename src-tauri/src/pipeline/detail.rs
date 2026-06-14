@@ -540,7 +540,7 @@ fn valid_coordinate(lat: f64, lng: f64) -> bool {
     (-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lng)
 }
 
-fn is_skippable_place_error(error: &StageError) -> bool {
+pub(crate) fn is_skippable_place_error(error: &StageError) -> bool {
     matches!(
         error,
         StageError::Navigation(_)
