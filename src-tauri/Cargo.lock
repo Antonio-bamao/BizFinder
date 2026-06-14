@@ -335,6 +335,7 @@ version = "0.1.0"
 dependencies = [
  "chromiumoxide",
  "chrono",
+ "dom_query",
  "futures",
  "reqwest 0.12.28",
  "rust_xlsxwriter",
