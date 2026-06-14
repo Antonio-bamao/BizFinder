@@ -122,6 +122,7 @@ pub async fn extract_detail_with_driver(
     let coordinates = snapshot
         .lat
         .zip(snapshot.lng)
+        .filter(|(lat, lng)| valid_coordinate(*lat, *lng))
         .or_else(|| parse_coordinates_from_maps_url(&business.source_url));
     if let Some((lat, lng)) = coordinates {
         business.lat = Some(lat);

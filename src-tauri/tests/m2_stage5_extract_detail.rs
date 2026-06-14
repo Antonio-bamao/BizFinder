@@ -65,7 +65,7 @@ async fn extract_detail_keeps_phone_as_text_to_avoid_scientific_notation() {
 async fn extract_detail_drops_invalid_short_phone_but_keeps_raw_text() {
     let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
         name: "Short Phone Shop".to_string(),
-        phone_raw: Some("Tel: 12".to_string()),
+        phone_raw: Some("Tel: 12345".to_string()),
         address: None,
         lat: None,
         lng: None,
@@ -78,7 +78,27 @@ async fn extract_detail_drops_invalid_short_phone_but_keeps_raw_text() {
         .expect("extract detail");
 
     assert_eq!(business.phone, None);
-    assert_eq!(business.phone_raw.as_deref(), Some("Tel: 12"));
+    assert_eq!(business.phone_raw.as_deref(), Some("Tel: 12345"));
+}
+
+#[tokio::test]
+async fn extract_detail_accepts_six_digit_phone_and_keeps_raw_text() {
+    let driver = ScriptedBusinessDetail::new(Ok(BusinessDetailSnapshot {
+        name: "Six Digit Phone Shop".to_string(),
+        phone_raw: Some("Tel: 123456".to_string()),
+        address: None,
+        lat: None,
+        lng: None,
+        website: None,
+        source_url: Some("https://www.google.com/maps/place/six-digit-phone".to_string()),
+    }));
+
+    let business = extract_detail_with_driver(&driver, &place())
+        .await
+        .expect("extract detail");
+
+    assert_eq!(business.phone.as_deref(), Some("123456"));
+    assert_eq!(business.phone_raw.as_deref(), Some("Tel: 123456"));
 }
 
 #[tokio::test]
@@ -110,8 +130,8 @@ async fn extract_detail_rejects_out_of_range_coordinates_from_source_url() {
         name: "Invalid Coordinates".to_string(),
         phone_raw: None,
         address: None,
-        lat: None,
-        lng: None,
+        lat: Some(120.0),
+        lng: Some(200.0),
         website: None,
         source_url: Some(
             "https://www.google.com/maps/place/Invalid/@120.0,200.0,17z/data=!3d120.0!4d200.0"
