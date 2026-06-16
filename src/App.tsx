@@ -19,6 +19,7 @@ import {
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import { BIZFINDER_PLANS, getPlanPurchaseLabel } from "./billingPlans";
 import {
   buildSearchInput,
   buildGoogleStreetViewEmbedUrl,
@@ -116,30 +117,6 @@ const pageCopyByView: Record<ActiveView, { title: string; description: string }>
     description: "管理账号登录、设备授权、卡密兑换和本机数据状态。",
   },
 };
-
-const planCards = [
-  {
-    name: "基础版",
-    label: "适合试用",
-    price: "云端同步",
-    description: "用于验证关键词、地区选择和少量样本采集。",
-    features: ["单设备使用", "本地任务记录", "CSV 导出", "基础采集流水线"],
-  },
-  {
-    name: "专业版",
-    label: "当前版本",
-    price: "云端同步",
-    description: "面向稳定获客流程，支持更多导出和任务管理能力。",
-    features: ["Excel 导出", "街景辅助预览", "断点续跑", "额度预占与释放"],
-  },
-  {
-    name: "团队版",
-    label: "协作预留",
-    price: "联系开通",
-    description: "为多席位、团队额度池和审计需求保留的升级路径。",
-    features: ["团队席位", "统一额度池", "导出权限", "操作审计"],
-  },
-];
 
 const accountStats = [
   { label: "当前授权", value: "专业版", tone: "blue" },
@@ -1967,40 +1944,52 @@ export default function App() {
                     当前前端会读取云端额度接口和授权 Token。配置完成后，这里会显示套餐、
                     剩余额度、扣费记录和续费入口。
                   </p>
+                  <p>
+                    仅“首次入库且包含有效电话”的商家消耗 1 额度；重复、空电话、失败、
+                    中断和验证码均不扣费。
+                  </p>
                   <div className="quota-config">
                     <code>BIZFINDER_QUOTA_ENDPOINT</code>
                     <code>BIZFINDER_AUTH_TOKEN</code>
                   </div>
                 </section>
                 <aside>
-                  <strong>专业版</strong>
-                  <span>本地能力可用</span>
-                  <p>任务、结果、导出和地图预览都保存在本机。</p>
+                  <strong>FREE 免费版</strong>
+                  <span>注册赠送 20 额度</span>
+                  <p>所有套餐都保留完整商家字段，任务、结果和导出继续只保存在本机。</p>
                 </aside>
               </div>
 
               <div className="plan-grid">
-                {planCards.map((plan) => (
+                {BIZFINDER_PLANS.map((plan) => (
                   <article
-                    key={plan.name}
-                    className={plan.label === "当前版本" ? "plan-card is-current" : "plan-card"}
+                    key={plan.id}
+                    className={plan.recommended ? "plan-card is-current" : "plan-card"}
                   >
                     <div className="plan-head">
-                      <span>{plan.label}</span>
-                      <h2>{plan.name}</h2>
-                      <strong>{plan.price}</strong>
-                      <p>{plan.description}</p>
+                      <span>{plan.recommended ? "推荐方案" : plan.audience}</span>
+                      <h2>{plan.title}</h2>
+                      <strong>{getPlanPurchaseLabel(plan)}</strong>
+                      <p>
+                        每日上限 {plan.dailyLimit.toLocaleString()} 条 · 单任务最多{" "}
+                        {plan.taskLimit.toLocaleString()} 条 · 默认 1 台设备
+                      </p>
                     </div>
                     <ul>
                       {plan.features.map((feature) => (
                         <li key={feature}>{feature}</li>
                       ))}
                     </ul>
+                    {plan.plannedCapabilities.batchQueue ? (
+                      <p className="plan-roadmap">
+                        批量队列规划中：{plan.batchGroupLimit} 组地区 × 关键词
+                      </p>
+                    ) : null}
                     <button
                       type="button"
-                      className={plan.label === "当前版本" ? "secondary-button" : undefined}
+                      className={plan.id === "free" ? "secondary-button" : undefined}
                     >
-                      {plan.label === "当前版本" ? "当前套餐" : "查看开通方式"}
+                      {plan.id === "free" ? "免费试用" : "查看开通方式"}
                     </button>
                   </article>
                 ))}

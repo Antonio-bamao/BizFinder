@@ -8,6 +8,7 @@
   },
   "include": [
     "src/**/*.test.ts",
+    "src/billingPlans.ts",
     "src/taskControls.ts",
     "src/locationData.ts",
     "src/node-test.d.ts",

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+const billingPlans = readFileSync(new URL("../src/billingPlans.ts", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
 const tauriConfig = JSON.parse(
   readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8"),
@@ -109,6 +110,24 @@ test("sidebar routes expose product pages beyond collection", () => {
   assert.match(css, /\.plan-grid/);
   assert.match(css, /\.settings-panel/);
   assert.match(css, /\.account-hero/);
+});
+
+test("pricing page presents four approved BizFinder tiers without claiming planned batch features", () => {
+  for (const text of [
+    "FREE 免费版",
+    "PLUS 进阶版",
+    "PRO 专业版",
+    "ULTRA 商业版",
+    "¥299 / 200 额度",
+    "¥499 / 400 额度",
+    "¥899 / 800 额度",
+    "首次入库且包含有效电话",
+  ]) {
+    assert.match(`${app}\n${billingPlans}`, new RegExp(text));
+  }
+  assert.match(app, /批量队列规划中/);
+  assert.doesNotMatch(app, /团队额度池/);
+  assert.doesNotMatch(app, /多席位/);
 });
 
 test("search workspace stacks map above task panels", () => {

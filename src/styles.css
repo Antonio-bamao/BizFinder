@@ -1969,6 +1969,16 @@ label {
   transform: rotate(-45deg);
 }
 
+.plan-roadmap {
+  margin: 0;
+  border: 1px dashed rgba(59, 130, 246, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #315a91;
+  background: rgba(239, 246, 255, 0.72);
+  font-size: 12px;
+}
+
 .settings-view {
   grid-template-columns: 1fr;
 }
